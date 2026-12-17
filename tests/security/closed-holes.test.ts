@@ -90,9 +90,12 @@ test("production audit reports no critical vulnerabilities", () => {
 });
 
 test("patched production packages meet the advisory floors", () => {
-  // Next 15.5.29 is the first 15.x release that covers every advisory
-  // currently published against 15.5.23, including the SVG rejection bypass.
-  atLeast("next", "15.5.29");
+  // Next 15.5.31 is the December 2026 security release. It includes the
+  // 15.5.29 fixes (including the SVG rejection bypass) and the later
+  // Server Action redirect, distDir, streaming HEAD, image optimizer,
+  // cross-origin prefetch, duplicate query parameter, and Turbopack font
+  // fetch advisories.
+  atLeast("next", "15.5.31");
   // GHSA-jqcg-44mw-7w3h / CVE-2026-90711
   atLeast("proxy-addr", "2.0.8");
   // GHSA-2464-fhr4-w9xw: librsvg RCE via sharp on glibc. Next 15.5.29 still
