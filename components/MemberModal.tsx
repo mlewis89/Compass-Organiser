@@ -1,5 +1,6 @@
 "use client";
 
+import { roleLabel } from "@/lib/client/roleLabel";
 import { useMutation, useQuery } from "@apollo/client";
 import { useEffect, useState } from "react";
 import {
@@ -87,7 +88,7 @@ export default function MemberModal({ userId, open, onClose, onChanged }: Props)
 
   const currentRoleIds = new Set((memberData.role ?? []).map((role) => role._id));
   const roleOptions = (rolesData?.roles ?? []).map((role) => ({
-    text: role.name ?? "",
+    text: roleLabel(role.name),
     value: role._id,
   }));
 
@@ -110,7 +111,7 @@ export default function MemberModal({ userId, open, onClose, onChanged }: Props)
                 {memberData.status === "inactive" ? "Inactive" : "Active"}
               </span>
               {(memberData.role ?? []).length ? (
-                <span>{(memberData.role ?? []).map((role) => role.name).join(", ")}</span>
+                <span>{(memberData.role ?? []).map((role) => roleLabel(role.name)).join(", ")}</span>
               ) : null}
             </div>
           </div>
@@ -210,11 +211,11 @@ export default function MemberModal({ userId, open, onClose, onChanged }: Props)
             <label>Roles</label>
             {(memberData.role ?? []).map((role) => (
               <span key={role._id} className="skill-chip role-chip">
-                {role.name}
+                {roleLabel(role.name)}
                 {canManage ? (
                   <button
                     type="button"
-                    aria-label={`Remove role ${role.name}`}
+                    aria-label={`Remove role ${roleLabel(role.name)}`}
                     onClick={() =>
                       void removeMemberRole({
                         variables: { userId, roleId: role._id },

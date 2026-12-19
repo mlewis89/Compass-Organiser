@@ -24,6 +24,7 @@ import {
 import type { Member, Skill, Task, UnitSummary } from "@/lib/client/types";
 import { isCompleteStatus, TASK_STATUS, TASK_STATUS_OPTIONS } from "@/lib/taskStatus";
 import { usePermissions } from "@/lib/client/usePermissions";
+import { DURATION_CHOICES, PRIORITY_CHOICES, priorityLabel } from "@/lib/client/taskChoices";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import PeopleUnitsSelect from "@/components/PeopleUnitsSelect";
 import SkillPicker from "@/components/SkillPicker";
@@ -36,20 +37,6 @@ const STATUS_PILL: Record<string, { text: string; tone: string }> = {
   toDo: { text: "To do", tone: "pill-muted" },
   wishlist: { text: "Wishlist", tone: "pill-accent" },
 };
-
-function priorityLabel(value?: number | null) {
-  const n = Number(value ?? 0);
-  if (n >= 8) {
-    return "Urgent";
-  }
-  if (n >= 6) {
-    return "High";
-  }
-  if (n >= 3) {
-    return "Normal";
-  }
-  return "Low";
-}
 
 function hoursLabel(value?: number | null) {
   const hours = Number(value ?? 0);
@@ -84,14 +71,6 @@ function dateInputValue(value?: string | null) {
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
   return local.toISOString().slice(0, 10);
 }
-
-const DURATION_CHOICES = [0.5, 1, 2, 3, 5, 8];
-const PRIORITY_CHOICES = [
-  { label: "Low", value: 2 },
-  { label: "Normal", value: 5 },
-  { label: "High", value: 7 },
-  { label: "Urgent", value: 9 },
-];
 
 function memberLabel(member: Pick<Member, "displayName" | "firstName" | "lastName" | "preferredName" | "scoutName">) {
   return (

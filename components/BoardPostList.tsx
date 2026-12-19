@@ -90,6 +90,11 @@ export default function BoardPostList({
                       <span className="notice-author">
                         <Avatar name={name} size="sm" />
                         {name}
+                        {Number(post.Priority ?? 0) > 0 ? (
+                          <span className="pill pill-brand">
+                            <Icon name="pin" /> Pinned
+                          </span>
+                        ) : null}
                         {!post.isPublic ? <span className="pill pill-muted">Members only</span> : null}
                       </span>
                     ) : null}

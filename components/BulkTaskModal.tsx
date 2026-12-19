@@ -2,17 +2,7 @@
 
 import { useMutation, useQuery } from "@apollo/client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Button,
-  Form,
-  FormField,
-  Grid,
-  GridColumn,
-  GridRow,
-  Modal,
-  Segment,
-  TextArea,
-} from "semantic-ui-react";
+import { Icon } from "semantic-ui-react";
 import {
   QUERY_MEMBERS,
   QUERY_ME_TASKS,
@@ -36,6 +26,14 @@ import {
 import { buildSkillTree, flattenSkillTree } from "@/lib/client/skillTree";
 import PeopleUnitsSelect from "@/components/PeopleUnitsSelect";
 import SearchMultiSelect from "@/components/SearchMultiSelect";
+import Sheet from "@/components/ui/Sheet";
+import { useToast } from "@/components/work/Toast";
+import {
+  DURATION_CHOICES,
+  PRIORITY_CHOICES,
+  durationChoiceLabel,
+  priorityLabel,
+} from "@/lib/client/taskChoices";
 
 const PLACEHOLDER = `Event planning
   - Book venue
@@ -121,23 +119,8 @@ function memberLabel(
   );
 }
 
-function clampPriority(raw: string): number {
-  const value = Number.parseInt(raw, 10);
-  if (Number.isNaN(value)) {
-    return DEFAULT_OUTLINE_PRIORITY;
-  }
-  return Math.min(10, Math.max(0, value));
-}
-
-function clampDuration(raw: string): number {
-  const value = Number.parseFloat(raw);
-  if (Number.isNaN(value)) {
-    return DEFAULT_OUTLINE_DURATION;
-  }
-  return Math.min(20, Math.max(0, value));
-}
-
 export default function BulkTaskModal({ open, onClose, onSaved }: Props) {
+  const toast = useToast();
   const [text, setText] = useState("");
   const [assignments, setAssignments] = useState<Record<string, OutlineAssignment>>(
     {},
@@ -204,6 +187,9 @@ export default function BulkTaskModal({ open, onClose, onSaved }: Props) {
     { query: QUERY_UNIT_BUCKETS },
     { query: QUERY_UNASSIGNED_TASKS },
     { query: QUERY_ME_TASKS },
+    "MyWork",
+    "MyCapacity",
+    "OpenTasksAllGroups",
   ];
   const [addTasks, { loading }] = useMutation(ADD_TASKS, { refetchQueries });
 
@@ -229,164 +215,227 @@ export default function BulkTaskModal({ open, onClose, onSaved }: Props) {
     }));
   };
 
+  const [openRow, setOpenRow] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const summary = (path: string) => {
+    const assignment = assignments[path];
+    const parts = [
+      durationChoiceLabel(assignment?.duration ?? DEFAULT_OUTLINE_DURATION),
+      priorityLabel(assignment?.priority ?? DEFAULT_OUTLINE_PRIORITY),
+    ];
+    const people = assignment?.personIds?.length ?? 0;
+    const units = assignment?.unitIds?.length ?? 0;
+    const skills = assignment?.skillIds?.length ?? 0;
+    if (people) {
+      parts.push(`${people} ${people === 1 ? "person" : "people"}`);
+    }
+    if (units) {
+      parts.push(`${units} unit${units === 1 ? "" : "s"}`);
+    }
+    if (skills) {
+      parts.push(`${skills} skill${skills === 1 ? "" : "s"}`);
+    }
+    return parts.join(" · ");
+  };
+
   return (
-    <Modal
-      centered={false}
+    <Sheet
       open={open}
       onClose={handleClose}
-      aria-labelledby="bulk-task-modal"
-      size="fullscreen"
-      dimmer="blurring"
+      wide
+      title="Bulk add tasks"
+      subtitle="One task per line. Indent a line, or start it with a dash, to make it a subtask."
     >
-      <Segment>
-        <Form
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (taskCount === 0 || loading) {
-              return;
-            }
-            void addTasks({
-              variables: {
-                roots: outlineToMutationRoots(forest, assignments),
-              },
-            }).then(() => {
+      <form
+        className="sheet-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (taskCount === 0 || loading) {
+            return;
+          }
+          setError(null);
+          void addTasks({
+            variables: {
+              roots: outlineToMutationRoots(forest, assignments),
+            },
+          })
+            .then(() => {
+              toast({
+                message: `${taskCount === 1 ? "1 task" : `${taskCount} tasks`} added.`,
+                celebrate: true,
+              });
               handleCreated();
-            });
-          }}
-        >
-          <h2 id="bulk-task-modal">Bulk create tasks</h2>
-          <p>
-            Each new line becomes a task. Indent and list markers (
-            <code>- * + • 1.</code>) nest subtasks. Add people, units, or
-            skills on each preview row; subtasks with no units inherit their
-            parent&apos;s units.
-          </p>
-          <Grid stackable className="bulk-task-grid">
-            <GridRow>
-              <GridColumn width={5}>
-                <FormField>
-                  <label htmlFor="bulk-task-paste">Paste outline</label>
-                  <TextArea
-                    id="bulk-task-paste"
-                    className="bulk-task-paste"
-                    value={text}
-                    rows={16}
-                    placeholder={PLACEHOLDER}
-                    onChange={(_event, data) => setText(String(data.value ?? ""))}
-                  />
-                </FormField>
-              </GridColumn>
-              <GridColumn width={11}>
-                <label className="bulk-task-preview-label">Interpreted hierarchy</label>
-                <Segment className="bulk-task-preview">
-                  {previewRows.length === 0 ? (
-                    <p className="bulk-task-preview-empty">
-                      Paste an outline to preview tasks and nesting here.
-                    </p>
-                  ) : (
-                    <>
-                      <div className="bulk-task-preview-header">
-                        <span className="bulk-task-preview-name">Task</span>
-                        <span className="bulk-task-preview-assign">People and units</span>
-                        <span className="bulk-task-preview-skills">Skills</span>
-                        <span className="bulk-task-preview-priority">Pri</span>
-                        <span className="bulk-task-preview-duration">Dur</span>
-                      </div>
-                      <ul className="bulk-task-preview-list">
-                        {previewRows.map((row) => (
-                          <li
-                            key={row.path}
-                            className="bulk-task-preview-item"
-                          >
-                            <span
-                              className="bulk-task-preview-name"
-                              style={{ paddingLeft: `${row.depth * 1.25}rem` }}
-                            >
-                              {row.name}
-                            </span>
+            })
+            .catch((caught: Error) => setError(caught.message || "Couldn't add those tasks."));
+        }}
+      >
+        <div className="bulk-layout">
+          <label className="field-block bulk-outline">
+            <span className="field-label">Your list</span>
+            <textarea
+              className="text-input bulk-task-paste"
+              value={text}
+              rows={14}
+              placeholder={PLACEHOLDER}
+              spellCheck
+              onChange={(event) => setText(event.target.value)}
+            />
+            <span className="field-help">
+              {text.trim() ? "Saved as a draft on this device until you add them." : "Paste from notes, an email or a spreadsheet."}
+            </span>
+          </label>
+
+          <div className="field-block bulk-preview">
+            <span className="field-label">
+              Preview{" "}
+              {taskCount ? (
+                <span className="pill pill-muted">{taskCount === 1 ? "1 task" : `${taskCount} tasks`}</span>
+              ) : null}
+            </span>
+            {previewRows.length === 0 ? (
+              <div className="work-empty">
+                <strong>Nothing yet.</strong>
+                <span>Start typing and your tasks appear here. Tap one to set who, skills and time.</span>
+              </div>
+            ) : (
+              <ul className="bulk-rows">
+                {previewRows.map((row) => {
+                  const isOpen = openRow === row.path;
+                  const assignment = assignments[row.path];
+                  return (
+                    <li
+                      key={row.path}
+                      className={isOpen ? "bulk-row is-open" : "bulk-row"}
+                      style={{ marginLeft: `${Math.min(row.depth, 4) * 1.25}rem` }}
+                    >
+                      <button
+                        type="button"
+                        className="bulk-row-head"
+                        aria-expanded={isOpen}
+                        onClick={() => setOpenRow(isOpen ? null : row.path)}
+                      >
+                        <span className="bulk-row-dot" aria-hidden="true" />
+                        <span className="bulk-row-name">{row.name}</span>
+                        <span className="bulk-row-summary">{summary(row.path)}</span>
+                        <Icon name={isOpen ? "chevron up" : "chevron down"} />
+                      </button>
+                      {isOpen ? (
+                        <div className="bulk-row-body">
+                          <div className="field-block">
+                            <span className="field-label">Who</span>
                             <PeopleUnitsSelect
-                              className="bulk-task-preview-select bulk-task-preview-assign"
+                              className="bulk-task-preview-select"
                               placeholder="Search members or units…"
                               aria-label={`People and units for ${row.name}`}
                               memberOptions={memberOptions}
                               unitOptions={unitOptions}
-                              personIds={assignments[row.path]?.personIds ?? []}
-                              unitIds={assignments[row.path]?.unitIds ?? []}
+                              personIds={assignment?.personIds ?? []}
+                              unitIds={assignment?.unitIds ?? []}
                               onChange={({ personIds, unitIds }) => {
                                 updateAssignment(row.path, { personIds, unitIds });
                               }}
                             />
+                          </div>
+                          <div className="field-block">
+                            <span className="field-label">Skills needed</span>
                             <SearchMultiSelect
-                              className="bulk-task-preview-select bulk-task-preview-skills"
+                              className="bulk-task-preview-select"
                               placeholder="Search skills…"
                               aria-label={`Skills for ${row.name}`}
                               options={skillOptions}
-                              value={assignments[row.path]?.skillIds ?? []}
+                              value={assignment?.skillIds ?? []}
                               onChange={(skillIds) => {
                                 updateAssignment(row.path, { skillIds });
                               }}
                             />
-                            <label className="bulk-task-preview-metric bulk-task-preview-priority">
-                              <span className="bulk-task-preview-metric-label">Pri</span>
-                              <input
-                                type="number"
-                                min={0}
-                                max={10}
-                                step={1}
-                                aria-label={`Priority for ${row.name}`}
-                                value={
-                                  assignments[row.path]?.priority ??
-                                  DEFAULT_OUTLINE_PRIORITY
-                                }
-                                onChange={(event) => {
-                                  updateAssignment(row.path, {
-                                    priority: clampPriority(event.target.value),
-                                  });
-                                }}
-                              />
-                            </label>
-                            <label className="bulk-task-preview-metric bulk-task-preview-duration">
-                              <span className="bulk-task-preview-metric-label">Dur</span>
-                              <input
-                                type="number"
-                                min={0}
-                                max={20}
-                                step={0.5}
-                                aria-label={`Duration in hours for ${row.name}`}
-                                value={
-                                  assignments[row.path]?.duration ??
-                                  DEFAULT_OUTLINE_DURATION
-                                }
-                                onChange={(event) => {
-                                  updateAssignment(row.path, {
-                                    duration: clampDuration(event.target.value),
-                                  });
-                                }}
-                              />
-                              <span className="bulk-task-preview-metric-suffix">hrs</span>
-                            </label>
-                          </li>
-                        ))}
-                      </ul>
-                    </>
-                  )}
-                </Segment>
-              </GridColumn>
-            </GridRow>
-          </Grid>
-          <Button
-            type="submit"
-            primary
-            disabled={taskCount === 0 || loading}
-            loading={loading}
-          >
-            {taskCount === 1 ? "Create 1 task" : `Create ${taskCount} tasks`}
-          </Button>
-          <Button type="button" onClick={handleClose}>
-            Close
-          </Button>
-        </Form>
-      </Segment>
-    </Modal>
+                          </div>
+                          <div className="field-block">
+                            <span className="field-label">How long</span>
+                            <div className="choice-chips" role="radiogroup" aria-label={`Duration for ${row.name}`}>
+                              {DURATION_CHOICES.map((hours) => {
+                                const on = (assignment?.duration ?? DEFAULT_OUTLINE_DURATION) === hours;
+                                return (
+                                  <button
+                                    key={hours}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={on}
+                                    className={on ? "group-chip is-on" : "group-chip"}
+                                    onClick={() => updateAssignment(row.path, { duration: hours })}
+                                  >
+                                    {durationChoiceLabel(hours)}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                          <div className="field-block">
+                            <span className="field-label">Priority</span>
+                            <div className="choice-chips" role="radiogroup" aria-label={`Priority for ${row.name}`}>
+                              {PRIORITY_CHOICES.map((choice) => {
+                                const on =
+                                  priorityLabel(assignment?.priority ?? DEFAULT_OUTLINE_PRIORITY) === choice.label;
+                                return (
+                                  <button
+                                    key={choice.label}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={on}
+                                    className={on ? "group-chip is-on" : "group-chip"}
+                                    onClick={() => updateAssignment(row.path, { priority: choice.value })}
+                                  >
+                                    {choice.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                          {row.depth > 0 ? (
+                            <p className="field-help">With no units set, it uses the units of the task above it.</p>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </div>
+
+        {error ? <p className="field-error">{error}</p> : null}
+
+        <div className="sheet-actions">
+          {text.trim() ? (
+            <div className="sheet-actions-start">
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  setText("");
+                  setAssignments({});
+                  clearDraft();
+                }}
+              >
+                Clear
+              </button>
+            </div>
+          ) : null}
+          <button type="button" className="btn btn-ghost" onClick={handleClose}>
+            Cancel
+          </button>
+          <button type="submit" className="btn btn-primary" disabled={taskCount === 0 || loading}>
+            {loading
+              ? "Adding…"
+              : taskCount === 0
+                ? "Add tasks"
+                : taskCount === 1
+                  ? "Add 1 task"
+                  : `Add ${taskCount} tasks`}
+          </button>
+        </div>
+      </form>
+    </Sheet>
   );
 }
