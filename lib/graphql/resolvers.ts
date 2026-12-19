@@ -2415,19 +2415,12 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       const user = requireUser(context.user);
-      const groupId = requireGroup(context.groupId);
-      await requireModule(groupId, "tasks");
-      const db = getDb();
-      const [row] = await db
-        .select()
-        .from(tasks)
-        .where(and(eq(tasks.id, taskId), eq(tasks.groupId, groupId)))
-        .limit(1);
+      const row = await loadTaskForMember(user, taskId);
       if (!row) {
         return null;
       }
-      const viewAll = await canViewAllUnitBuckets(user, groupId);
-      const visible = await filterVisibleTasks([row], user._id, groupId, viewAll);
+      const viewAll = await canViewAllUnitBuckets(user, row.groupId);
+      const visible = await filterVisibleTasks([row], user._id, row.groupId, viewAll);
       return visible[0] ? mapTask(visible[0]) : null;
     },
     units: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
@@ -3438,17 +3431,12 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       const user = requireUser(context.user);
-      const groupId = requireGroup(context.groupId);
-      await requireModule(groupId, "tasks");
-      const db = getDb();
-      const [existingTask] = await db
-        .select()
-        .from(tasks)
-        .where(and(eq(tasks.id, taskId), eq(tasks.groupId, groupId)))
-        .limit(1);
+      const existingTask = await loadTaskForMember(user, taskId);
       if (!existingTask) {
         return null;
       }
+      const groupId = existingTask.groupId;
+      const db = getDb();
       await requireOwnerOrRole(
         user,
         groupId,
@@ -3568,17 +3556,12 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       const user = requireUser(context.user);
-      const groupId = requireGroup(context.groupId);
-      await requireModule(groupId, "tasks");
-      const db = getDb();
-      const [existingTask] = await db
-        .select()
-        .from(tasks)
-        .where(and(eq(tasks.id, taskId), eq(tasks.groupId, groupId)))
-        .limit(1);
+      const existingTask = await loadTaskForMember(user, taskId);
       if (!existingTask) {
         return null;
       }
+      const groupId = existingTask.groupId;
+      const db = getDb();
       await requireOwnerOrRole(
         user,
         groupId,

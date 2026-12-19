@@ -43,6 +43,50 @@ export type Task = {
   parent?: { _id: string; name?: string | null } | null;
   descendantCount?: number | null;
   isStub?: boolean | null;
+  completedAt?: string | null;
+  origin?: string | null;
+  group?: { _id: string; name: string; slug: string } | null;
+};
+
+export type MyTaskStats = {
+  openCount: number;
+  availability: number;
+  overCapacity: boolean;
+  completedLast7Days: number;
+  completedLast30Days: number;
+  completedTotal: number;
+};
+
+export type Contribution = {
+  openAssigned: number;
+  completed: number;
+  availability: number;
+  lastCompletedAt?: string | null;
+  user: UserSummary;
+};
+
+export type ReportPageInfo = {
+  groupName: string;
+  slug: string;
+  publicReportsEnabled: boolean;
+  requireMemberReportApproval: boolean;
+  tasksEnabled: boolean;
+  signedIn: boolean;
+  isMember: boolean;
+};
+
+export type PendingReport = {
+  _id: string;
+  kind: "fault" | "idea" | string;
+  title: string;
+  description?: string | null;
+  location?: string | null;
+  reporterName?: string | null;
+  reporterContact?: string | null;
+  assignToReporter?: boolean | null;
+  status: string;
+  createdAt?: string | null;
+  reporter?: UserSummary | null;
 };
 
 export type UnitBucket = {
@@ -115,6 +159,7 @@ export type Permissions = {
   canManageMembers?: boolean | null;
   canManageGroupModules?: boolean | null;
   canViewAllUnitBuckets?: boolean | null;
+  canReviewReports?: boolean | null;
   isPlatformAdmin?: boolean | null;
 };
 
@@ -132,6 +177,8 @@ export type GroupSummary = {
   slug: string;
   status?: string | null;
   enabledModules?: EnabledModules | null;
+  publicReportsEnabled?: boolean | null;
+  requireMemberReportApproval?: boolean | null;
 };
 
 export type AdminGroup = GroupSummary & {

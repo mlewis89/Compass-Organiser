@@ -590,3 +590,44 @@ export const SET_UNIT_MEMBERS = gql`
     }
   }
 `;
+
+export const SUBMIT_REPORT = gql`
+  mutation SubmitReport($report: submitReportInput!) {
+    submitReport(report: $report) {
+      status
+      message
+      task {
+        _id
+        name
+      }
+    }
+  }
+`;
+
+export const APPROVE_REPORT = gql`
+  mutation ApproveReport($reportId: ID!) {
+    approveReport(reportId: $reportId) {
+      _id
+      status
+    }
+  }
+`;
+
+export const REJECT_REPORT = gql`
+  mutation RejectReport($reportId: ID!) {
+    rejectReport(reportId: $reportId) {
+      _id
+      status
+    }
+  }
+`;
+
+export const UPDATE_GROUP_REPORT_SETTINGS = gql`
+  mutation UpdateGroupReportSettings($settings: groupReportSettingsInput!) {
+    updateGroupReportSettings(settings: $settings) {
+      _id
+      publicReportsEnabled
+      requireMemberReportApproval
+    }
+  }
+`;

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Header, Menu, MenuItem, Segment } from "semantic-ui-react";
 import { usePermissions } from "@/lib/client/usePermissions";
@@ -20,18 +21,18 @@ export default function GroupSettingsNav() {
     permissions.canManageGroupModules || permissions.isPlatformAdmin;
 
   return (
-    <Segment padded style={{ marginBottom: 0 }}>
+    <Segment padded className="no-print" style={{ marginBottom: "1rem" }}>
       <Header as="h2">Group settings</Header>
-      <Menu pointing secondary>
+      <Menu pointing secondary className="settings-tabs">
         <MenuItem
-          as="a"
+          as={Link}
           href="/settings/members"
           name="Members"
           active={pathname.startsWith("/settings/members")}
         />
         {showUnits ? (
           <MenuItem
-            as="a"
+            as={Link}
             href="/settings/units"
             name="Units"
             active={pathname.startsWith("/settings/units")}
@@ -39,15 +40,23 @@ export default function GroupSettingsNav() {
         ) : null}
         {showSkills ? (
           <MenuItem
-            as="a"
+            as={Link}
             href="/settings/skills"
             name="Skills"
             active={pathname.startsWith("/settings/skills")}
           />
         ) : null}
+        {enabledModules.tasks ? (
+          <MenuItem
+            as={Link}
+            href="/settings/qr"
+            name="QR code & reports"
+            active={pathname.startsWith("/settings/qr")}
+          />
+        ) : null}
         {showModules ? (
           <MenuItem
-            as="a"
+            as={Link}
             href="/settings/modules"
             name="Modules"
             active={pathname.startsWith("/settings/modules")}

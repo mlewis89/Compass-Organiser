@@ -24,8 +24,8 @@ export default function TimeSlider() {
   }
 
   return (
-    <Segment padded>
-      <Label attached="top">My Time Availability</Label>
+    <Segment padded id="availability">
+      <Label attached="top">My availability (tasks at a time)</Label>
       <Grid columns={2}>
         <GridRow centered>
           <GridColumn>

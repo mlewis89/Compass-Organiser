@@ -341,6 +341,7 @@ export const QUERY_MY_PERMISSIONS = gql`
       canManageMembers
       canManageGroupModules
       canViewAllUnitBuckets
+      canReviewReports
       isPlatformAdmin
     }
   }
@@ -521,6 +522,121 @@ export const QUERY_SINGLE_MEMBER = gql`
         _id
         name
       }
+    }
+  }
+`;
+
+const MY_WORK_TASK_FIELDS = `
+  _id
+  name
+  description
+  dueDate
+  duration
+  priority
+  status
+  completedAt
+  origin
+  parentTaskId
+  isStub
+  parent {
+    _id
+    name
+  }
+  group {
+    _id
+    name
+    slug
+  }
+  requiredSkills {
+    _id
+    name
+  }
+`;
+
+export const QUERY_MY_WORK = gql`
+  query MyWork($includeCompleted: Boolean) {
+    myTasks(includeCompleted: $includeCompleted) {
+      ${MY_WORK_TASK_FIELDS}
+    }
+    myTaskStats {
+      openCount
+      availability
+      overCapacity
+      completedLast7Days
+      completedLast30Days
+      completedTotal
+    }
+  }
+`;
+
+export const QUERY_OPEN_TASKS_ALL_GROUPS = gql`
+  query OpenTasksAllGroups($limit: Int) {
+    openTasksAllGroups(limit: $limit) {
+      ${MY_WORK_TASK_FIELDS}
+    }
+  }
+`;
+
+export const QUERY_CONTRIBUTIONS = gql`
+  query Contributions($days: Int) {
+    contributions(days: $days) {
+      openAssigned
+      completed
+      availability
+      lastCompletedAt
+      user {
+        _id
+        displayName
+        firstName
+        lastName
+      }
+    }
+  }
+`;
+
+export const QUERY_REPORT_PAGE = gql`
+  query ReportPage($slug: String!) {
+    reportPage(slug: $slug) {
+      groupName
+      slug
+      publicReportsEnabled
+      requireMemberReportApproval
+      tasksEnabled
+      signedIn
+      isMember
+    }
+  }
+`;
+
+export const QUERY_PENDING_REPORTS = gql`
+  query PendingReports {
+    pendingReports {
+      _id
+      kind
+      title
+      description
+      location
+      reporterName
+      reporterContact
+      assignToReporter
+      status
+      createdAt
+      reporter {
+        _id
+        displayName
+      }
+    }
+  }
+`;
+
+export const QUERY_GROUP_REPORT_SETTINGS = gql`
+  query GroupReportSettings {
+    activeGroup {
+      _id
+      name
+      slug
+      publicReportsEnabled
+      requireMemberReportApproval
     }
   }
 `;

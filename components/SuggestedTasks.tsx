@@ -44,7 +44,7 @@ export default function SuggestedTasks() {
     },
   });
   const [assignUserTask] = useMutation(ASSIGN_USER_TASK, {
-    refetchQueries: [{ query: QUERY_UNIT_BUCKETS }, { query: QUERY_UNASSIGNED_TASKS }],
+    refetchQueries: [{ query: QUERY_UNIT_BUCKETS }, { query: QUERY_UNASSIGNED_TASKS }, "MyWork", "OpenTasksAllGroups"],
   });
   const tasks = data?.suggestedTasks ?? [];
 

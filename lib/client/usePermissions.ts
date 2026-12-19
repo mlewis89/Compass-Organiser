@@ -11,6 +11,7 @@ const emptyPermissions: Permissions = {
   canManageMembers: false,
   canManageGroupModules: false,
   canViewAllUnitBuckets: false,
+  canReviewReports: false,
   isPlatformAdmin: false,
 };
 
