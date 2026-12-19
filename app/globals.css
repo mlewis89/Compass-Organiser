@@ -18,9 +18,12 @@
 }
 
 html,
-body {
+html body {
+  /* Semantic's body rule (white, height: 100%) loads after this file. */
   background: var(--bg);
   color: var(--ink);
+  height: auto;
+  min-height: 100%;
 }
 
 body {
