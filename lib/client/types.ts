@@ -184,3 +184,18 @@ export type GroupSummary = {
 export type AdminGroup = GroupSummary & {
   memberCount: number;
 };
+
+export type AppFeedbackItem = {
+  _id: string;
+  kind: "bug" | "feature" | "other" | string;
+  title: string;
+  details?: string | null;
+  pageUrl?: string | null;
+  userAgent?: string | null;
+  status: "new" | "planned" | "done" | "declined" | string;
+  adminNote?: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+  groupName?: string | null;
+  user?: { _id: string; displayName?: string | null; email?: string | null } | null;
+};

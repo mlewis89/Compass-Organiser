@@ -2,6 +2,7 @@ import { and, asc, count, desc, eq, gte, inArray, isNull, ne, or, sql } from "dr
 import bcrypt from "bcryptjs";
 import { GraphQLError } from "graphql";
 import { clerkClient } from "@clerk/nextjs/server";
+import { headers } from "next/headers";
 import { getDb } from "@/lib/db";
 import { getAppUrl } from "@/lib/env";
 import {
@@ -46,6 +47,7 @@ import {
 } from "@/lib/taskStatus";
 import { pickSuggestedTasks } from "@/lib/suggestedTasks";
 import {
+  appFeedback,
   boardPosts,
   eventAttendees,
   events,
@@ -2028,6 +2030,160 @@ const extraMutations = {
   },
 };
 
+// ---------------------------------------------------------------------------
+// App feedback (feature requests / bugs) for platform admins
+// ---------------------------------------------------------------------------
+
+const FEEDBACK_KINDS = ["bug", "feature", "other"] as const;
+const FEEDBACK_STATUSES = ["new", "planned", "done", "declined"] as const;
+
+async function mapFeedback(
+  row: typeof appFeedback.$inferSelect,
+  options: { includeUser: boolean },
+) {
+  const [user, group] = await Promise.all([
+    options.includeUser ? loadUserById(row.userId) : null,
+    row.groupId ? findGroupById(row.groupId) : null,
+  ]);
+  return {
+    ...row,
+    _id: row.id,
+    createdAt: dateString(row.createdAt),
+    updatedAt: dateString(row.updatedAt),
+    user,
+    groupName: group?.name ?? null,
+  };
+}
+
+const feedbackQueries = {
+  myAppFeedback: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+    const user = requireUser(context.user);
+    const rows = await getDb()
+      .select()
+      .from(appFeedback)
+      .where(eq(appFeedback.userId, user._id))
+      .orderBy(desc(appFeedback.createdAt))
+      .limit(50);
+    return Promise.all(rows.map((row) => mapFeedback(row, { includeUser: false })));
+  },
+  adminAppFeedback: async (
+    _parent: unknown,
+    { status }: { status?: string | null },
+    context: GraphQLContext,
+  ) => {
+    requirePlatformAdmin(context.user);
+    const filter =
+      status && FEEDBACK_STATUSES.includes(status as (typeof FEEDBACK_STATUSES)[number])
+        ? eq(appFeedback.status, status)
+        : undefined;
+    const rows = await getDb()
+      .select()
+      .from(appFeedback)
+      .where(filter)
+      .orderBy(desc(appFeedback.createdAt))
+      .limit(200);
+    return Promise.all(rows.map((row) => mapFeedback(row, { includeUser: true })));
+  },
+  adminAppFeedbackCounts: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+    requirePlatformAdmin(context.user);
+    const rows = await getDb()
+      .select({ status: appFeedback.status, value: count() })
+      .from(appFeedback)
+      .groupBy(appFeedback.status);
+    const counts = { new: 0, planned: 0, done: 0, declined: 0 };
+    for (const row of rows) {
+      if (row.status in counts) {
+        counts[row.status as keyof typeof counts] = Number(row.value);
+      }
+    }
+    return counts;
+  },
+};
+
+const feedbackMutations = {
+  submitAppFeedback: async (
+    _parent: unknown,
+    {
+      feedback,
+    }: { feedback: { kind: string; title: string; details?: string | null; pageUrl?: string | null } },
+    context: GraphQLContext,
+  ) => {
+    const user = requireUser(context.user);
+    const kind = FEEDBACK_KINDS.find((value) => value === feedback.kind);
+    if (!kind) {
+      throw new GraphQLError("Choose bug, feature or other");
+    }
+    const title = cleanText(feedback.title, 140);
+    if (!title || title.length < 3) {
+      throw new GraphQLError("Please add a short summary (3+ characters)");
+    }
+    const db = getDb();
+    const [recent] = await db
+      .select({ value: count() })
+      .from(appFeedback)
+      .where(
+        and(
+          eq(appFeedback.userId, user._id),
+          gte(appFeedback.createdAt, new Date(Date.now() - 60 * 60 * 1000)),
+        ),
+      );
+    if (Number(recent?.value ?? 0) >= 10) {
+      throw new GraphQLError("Thanks for all the feedback! Please try again in a little while.");
+    }
+    let pageUrl = cleanText(feedback.pageUrl, 300);
+    if (pageUrl && !pageUrl.startsWith("/")) {
+      pageUrl = null; // only keep in-app paths
+    }
+    const userAgent = await headers()
+      .then((list) => cleanText(list.get("user-agent"), 300))
+      .catch(() => null);
+    const [created] = await db
+      .insert(appFeedback)
+      .values({
+        userId: user._id,
+        groupId: context.groupId,
+        kind,
+        title,
+        details: cleanMultiline(feedback.details, 4000),
+        pageUrl,
+        userAgent,
+      })
+      .returning();
+    return mapFeedback(created, { includeUser: false });
+  },
+  updateAppFeedback: async (
+    _parent: unknown,
+    {
+      feedbackId,
+      status,
+      adminNote,
+    }: { feedbackId: string; status?: string | null; adminNote?: string | null },
+    context: GraphQLContext,
+  ) => {
+    requirePlatformAdmin(context.user);
+    requireUuid(feedbackId, "feedbackId");
+    const patch: Partial<typeof appFeedback.$inferInsert> = { updatedAt: new Date() };
+    if (status != null) {
+      if (!FEEDBACK_STATUSES.includes(status as (typeof FEEDBACK_STATUSES)[number])) {
+        throw new GraphQLError("Unknown status");
+      }
+      patch.status = status;
+    }
+    if (adminNote !== undefined) {
+      patch.adminNote = cleanMultiline(adminNote, 2000);
+    }
+    const [updated] = await getDb()
+      .update(appFeedback)
+      .set(patch)
+      .where(eq(appFeedback.id, feedbackId))
+      .returning();
+    if (!updated) {
+      throw new GraphQLError("Feedback not found");
+    }
+    return mapFeedback(updated, { includeUser: true });
+  },
+};
+
 export const resolvers = {
   User: {
     _id: (parent: { id?: string; _id?: string }) => parent._id ?? parent.id,
@@ -2076,6 +2232,7 @@ export const resolvers = {
   },
   Query: {
     ...extraQueries,
+    ...feedbackQueries,
     publicGroup: async (_parent: unknown, { slug }: { slug: string }) => {
       const group = await findGroupBySlug(slug);
       if (!group) {
@@ -2641,6 +2798,7 @@ export const resolvers = {
   },
   Mutation: {
     ...extraMutations,
+    ...feedbackMutations,
     addUser: async (
       _parent: unknown,
       { user }: { user: { firstName: string; lastName: string; email: string; password: string } },

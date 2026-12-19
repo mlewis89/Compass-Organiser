@@ -527,3 +527,27 @@ export const userGuardiansRelations = relations(userGuardians, ({ one }) => ({
     relationName: "guardian",
   }),
 }));
+
+/**
+ * Feature requests and bug reports about Compass itself, from any signed-in
+ * user, reviewed by platform admins (GROUP_ADMIN_EMAILS).
+ */
+export const appFeedback = pgTable("app_feedback", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  /** Group the person had active when they wrote it (context only). */
+  groupId: uuid("group_id").references(() => groups.id, { onDelete: "set null" }),
+  /** bug | feature | other */
+  kind: text("kind").notNull(),
+  title: text("title").notNull(),
+  details: text("details"),
+  pageUrl: text("page_url"),
+  userAgent: text("user_agent"),
+  /** new | planned | done | declined */
+  status: text("status").notNull().default("new"),
+  adminNote: text("admin_note"),
+  ...timestamps,
+}, (table) => [
+  index("app_feedback_status_idx").on(table.status),
+  index("app_feedback_user_idx").on(table.userId),
+]);

@@ -252,6 +252,35 @@ export const typeDefs = `#graphql
     task: Task
   }
 
+  type AppFeedback {
+    _id: ID!
+    kind: String!
+    title: String!
+    details: String
+    pageUrl: String
+    userAgent: String
+    status: String!
+    adminNote: String
+    createdAt: String
+    updatedAt: String
+    user: User
+    groupName: String
+  }
+
+  type AppFeedbackCounts {
+    new: Int!
+    planned: Int!
+    done: Int!
+    declined: Int!
+  }
+
+  input appFeedbackInput {
+    kind: String!
+    title: String!
+    details: String
+    pageUrl: String
+  }
+
   input groupReportSettingsInput {
     publicReportsEnabled: Boolean
     requireMemberReportApproval: Boolean
@@ -414,6 +443,9 @@ export const typeDefs = `#graphql
     contributions(days: Int): [Contribution!]!
     reportPage(slug: String!): ReportPage
     pendingReports: [Report!]!
+    myAppFeedback: [AppFeedback!]!
+    adminAppFeedback(status: String): [AppFeedback!]!
+    adminAppFeedbackCounts: AppFeedbackCounts!
   }
 
   type Mutation {
@@ -467,5 +499,7 @@ export const typeDefs = `#graphql
     approveReport(reportId: ID!): Report
     rejectReport(reportId: ID!): Report
     updateGroupReportSettings(settings: groupReportSettingsInput!): Group
+    submitAppFeedback(feedback: appFeedbackInput!): AppFeedback!
+    updateAppFeedback(feedbackId: ID!, status: String, adminNote: String): AppFeedback!
   }
 `;

@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { UserButton, useAuth } from "@clerk/nextjs";
 import { useApolloClient, useQuery } from "@apollo/client";
 import { Dropdown, Icon, type SemanticICONS } from "semantic-ui-react";
-import { QUERY_MY_GROUPS } from "@/lib/client/queries";
+import { QUERY_ADMIN_APP_FEEDBACK_COUNTS, QUERY_MY_GROUPS } from "@/lib/client/queries";
 import { usePermissions } from "@/lib/client/usePermissions";
 import { useGroupModules } from "@/lib/client/useGroupModules";
 import type { GroupSummary } from "@/lib/client/types";
@@ -30,6 +30,11 @@ export default function Nav() {
   }>(QUERY_MY_GROUPS, { skip: !isLoaded || !isSignedIn });
 
   const signedIn = isLoaded && isSignedIn;
+  const { data: feedbackCounts } = useQuery<{ adminAppFeedbackCounts: { new: number } }>(
+    QUERY_ADMIN_APP_FEEDBACK_COUNTS,
+    { skip: !signedIn || !permissions.isPlatformAdmin },
+  );
+  const newFeedback = feedbackCounts?.adminAppFeedbackCounts.new ?? 0;
   const myGroups = groupsData?.myGroups ?? [];
   const activeSlug = groupsData?.activeGroup?.slug ?? myGroups[0]?.slug ?? null;
   const activeName =
@@ -151,10 +156,24 @@ export default function Nav() {
                 ) : myGroups.length === 1 ? (
                   <span className="topbar-group-name">{activeName}</span>
                 ) : null}
+                <Link
+                  href={`/feedback?from=${encodeURIComponent(pathname)}`}
+                  className="topbar-icon-link"
+                  aria-label="Send feedback about Compass"
+                  title="Send feedback about Compass"
+                >
+                  <Icon name="comment alternate outline" />
+                </Link>
                 {permissions.isPlatformAdmin ? (
                   <Dropdown
                     className="topbar-platform"
-                    icon="shield alternate"
+                    trigger={
+                      <span>
+                        <Icon name="shield alternate" />
+                        {newFeedback > 0 ? <span className="count-badge">{newFeedback}</span> : null}
+                      </span>
+                    }
+                    icon={null}
                     pointing="top right"
                     aria-label="Platform admin"
                   >
@@ -165,6 +184,9 @@ export default function Nav() {
                       </Dropdown.Item>
                       <Dropdown.Item as={Link} href="/admin/skills">
                         Platform skills
+                      </Dropdown.Item>
+                      <Dropdown.Item as={Link} href="/admin/feedback">
+                        App feedback{newFeedback > 0 ? ` (${newFeedback} new)` : ""}
                       </Dropdown.Item>
                     </Dropdown.Menu>
                   </Dropdown>

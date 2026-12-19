@@ -640,3 +640,52 @@ export const QUERY_GROUP_REPORT_SETTINGS = gql`
     }
   }
 `;
+
+const APP_FEEDBACK_FIELDS = `
+  _id
+  kind
+  title
+  details
+  pageUrl
+  status
+  adminNote
+  createdAt
+  updatedAt
+  groupName
+`;
+
+export const QUERY_MY_APP_FEEDBACK = gql`
+  query MyAppFeedback {
+    myAppFeedback {
+      ${APP_FEEDBACK_FIELDS}
+    }
+  }
+`;
+
+export const QUERY_ADMIN_APP_FEEDBACK = gql`
+  query AdminAppFeedback($status: String) {
+    adminAppFeedback(status: $status) {
+      ${APP_FEEDBACK_FIELDS}
+      userAgent
+      user {
+        _id
+        displayName
+        email
+      }
+    }
+    adminAppFeedbackCounts {
+      new
+      planned
+      done
+      declined
+    }
+  }
+`;
+
+export const QUERY_ADMIN_APP_FEEDBACK_COUNTS = gql`
+  query AdminAppFeedbackCounts {
+    adminAppFeedbackCounts {
+      new
+    }
+  }
+`;

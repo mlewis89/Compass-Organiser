@@ -631,3 +631,23 @@ export const UPDATE_GROUP_REPORT_SETTINGS = gql`
     }
   }
 `;
+
+export const SUBMIT_APP_FEEDBACK = gql`
+  mutation SubmitAppFeedback($feedback: appFeedbackInput!) {
+    submitAppFeedback(feedback: $feedback) {
+      _id
+      status
+    }
+  }
+`;
+
+export const UPDATE_APP_FEEDBACK = gql`
+  mutation UpdateAppFeedback($feedbackId: ID!, $status: String, $adminNote: String) {
+    updateAppFeedback(feedbackId: $feedbackId, status: $status, adminNote: $adminNote) {
+      _id
+      status
+      adminNote
+      updatedAt
+    }
+  }
+`;
