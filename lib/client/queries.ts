@@ -611,6 +611,7 @@ export const QUERY_REPORT_PAGE = gql`
       slug
       publicReportsEnabled
       requireMemberReportApproval
+      logoUrl
       tasksEnabled
       signedIn
       isMember
@@ -647,6 +648,7 @@ export const QUERY_GROUP_REPORT_SETTINGS = gql`
       slug
       publicReportsEnabled
       requireMemberReportApproval
+      logoUrl
     }
   }
 `;

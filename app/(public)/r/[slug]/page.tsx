@@ -26,5 +26,5 @@ export default async function GroupQrPage({ params }: PageProps) {
   if (!group || group.status !== "active") {
     notFound();
   }
-  return <ReportPage slug={group.slug} groupName={group.name} />;
+  return <ReportPage slug={group.slug} groupName={group.name} logoUrl={group.logoUrl ?? null} />;
 }

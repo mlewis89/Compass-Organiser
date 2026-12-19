@@ -605,8 +605,8 @@ export const SUBMIT_REPORT = gql`
 `;
 
 export const APPROVE_REPORT = gql`
-  mutation ApproveReport($reportId: ID!) {
-    approveReport(reportId: $reportId) {
+  mutation ApproveReport($reportId: ID!, $unitIds: [ID!]) {
+    approveReport(reportId: $reportId, unitIds: $unitIds) {
       _id
       status
     }
@@ -628,6 +628,7 @@ export const UPDATE_GROUP_REPORT_SETTINGS = gql`
       _id
       publicReportsEnabled
       requireMemberReportApproval
+      logoUrl
     }
   }
 `;

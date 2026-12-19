@@ -214,6 +214,7 @@ export const typeDefs = `#graphql
     slug: String!
     publicReportsEnabled: Boolean!
     requireMemberReportApproval: Boolean!
+    logoUrl: String
     tasksEnabled: Boolean!
     signedIn: Boolean!
     isMember: Boolean!
@@ -284,6 +285,8 @@ export const typeDefs = `#graphql
   input groupReportSettingsInput {
     publicReportsEnabled: Boolean
     requireMemberReportApproval: Boolean
+    "Empty string removes the logo."
+    logoUrl: String
   }
 
   input updateTask {
@@ -351,6 +354,7 @@ export const typeDefs = `#graphql
     enabledModules: EnabledModules!
     publicReportsEnabled: Boolean
     requireMemberReportApproval: Boolean
+    logoUrl: String
   }
 
   type EnabledModules {
@@ -496,7 +500,7 @@ export const typeDefs = `#graphql
     assignUserToGroup(userId: ID!, groupId: ID!, roleIds: [ID]): User
     removeUserFromGroup(userId: ID!, groupId: ID!): User
     submitReport(report: submitReportInput!): SubmitReportResult!
-    approveReport(reportId: ID!): Report
+    approveReport(reportId: ID!, unitIds: [ID!]): Report
     rejectReport(reportId: ID!): Report
     updateGroupReportSettings(settings: groupReportSettingsInput!): Group
     submitAppFeedback(feedback: appFeedbackInput!): AppFeedback!

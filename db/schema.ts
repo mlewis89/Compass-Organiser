@@ -51,6 +51,8 @@ export const groups = pgTable("groups", {
   requireMemberReportApproval: boolean("require_member_report_approval")
     .notNull()
     .default(false),
+  /** Link to the group's own logo, shown on its QR report page. */
+  logoUrl: text("logo_url"),
   ...timestamps,
 }, (table) => [uniqueIndex("groups_slug_idx").on(table.slug)]);
 

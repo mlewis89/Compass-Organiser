@@ -11,9 +11,10 @@ import type { ReportPageInfo } from "@/lib/client/types";
 
 type Kind = "fault" | "idea";
 
-type Props = { slug: string; groupName: string };
+type Props = { slug: string; groupName: string; logoUrl?: string | null };
 
-export default function ReportPage({ slug, groupName }: Props) {
+export default function ReportPage({ slug, groupName, logoUrl = null }: Props) {
+  const [logoFailed, setLogoFailed] = useState(false);
   const router = useRouter();
   const apollo = useApolloClient();
   const { isLoaded, isSignedIn } = useAuth();
@@ -104,7 +105,18 @@ export default function ReportPage({ slug, groupName }: Props) {
   return (
     <div className="qr-page">
       <header className="qr-head">
-        <img src="/icons/icon-192.png" alt="" width={56} height={56} />
+        {logoUrl && !logoFailed ? (
+          // The group's own branding; falls back to the Compass icon if the link breaks.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            className="qr-head-logo"
+            src={logoUrl}
+            alt={`${groupName} logo`}
+            onError={() => setLogoFailed(true)}
+          />
+        ) : (
+          <img src="/icons/icon-192.png" alt="" width={56} height={56} />
+        )}
         <p className="lp-eyebrow">{groupName}</p>
         <h1>{isMember ? "What would you like to do?" : "Spotted something?"}</h1>
         {!isMember ? (

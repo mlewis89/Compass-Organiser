@@ -15,6 +15,13 @@
       "when": 1797671908284,
       "tag": "0001_roll_out",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797676036331,
+      "tag": "0002_group_logo",
+      "breakpoints": true
     }
   ]
 }

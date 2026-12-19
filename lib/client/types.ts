@@ -179,6 +179,7 @@ export type GroupSummary = {
   enabledModules?: EnabledModules | null;
   publicReportsEnabled?: boolean | null;
   requireMemberReportApproval?: boolean | null;
+  logoUrl?: string | null;
 };
 
 export type AdminGroup = GroupSummary & {

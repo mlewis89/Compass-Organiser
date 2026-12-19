@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 type BeforeInstallPromptEvent = Event & {
@@ -8,6 +9,11 @@ type BeforeInstallPromptEvent = Event & {
 };
 
 const DISMISS_KEY = "compass-install-dismissed-at";
+
+/** Pages where an install prompt gets in the way, e.g. the QR report form people use once. */
+function isQuietPage(pathname: string | null) {
+  return Boolean(pathname && /^\/r(\/|$)/.test(pathname));
+}
 const SNOOZE_DAYS = 14;
 
 function isStandalone() {
@@ -44,6 +50,8 @@ function recentlyDismissed() {
 export default function InstallPrompt() {
   const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null);
   const [mode, setMode] = useState<"hidden" | "native" | "ios">("hidden");
+  const pathname = usePathname();
+  const quiet = isQuietPage(pathname);
 
   useEffect(() => {
     if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") {
@@ -84,7 +92,7 @@ export default function InstallPrompt() {
     setMode("hidden");
   };
 
-  if (mode === "hidden") {
+  if (mode === "hidden" || quiet) {
     return null;
   }
 

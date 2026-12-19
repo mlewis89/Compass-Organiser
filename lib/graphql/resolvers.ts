@@ -1,3 +1,4 @@
+import { normaliseLogoUrl } from "@/lib/logoUrl";
 import { and, asc, count, desc, eq, gte, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { GraphQLError } from "graphql";
@@ -1430,6 +1431,7 @@ function mapGroup(group: {
   enabledModules?: unknown;
   publicReportsEnabled?: boolean | null;
   requireMemberReportApproval?: boolean | null;
+  logoUrl?: string | null;
 }) {
   return {
     _id: group.id,
@@ -1439,6 +1441,7 @@ function mapGroup(group: {
     enabledModules: expandEnabledModules(group.enabledModules),
     publicReportsEnabled: group.publicReportsEnabled ?? true,
     requireMemberReportApproval: group.requireMemberReportApproval ?? false,
+    logoUrl: group.logoUrl ?? null,
   };
 }
 
@@ -1810,6 +1813,7 @@ const extraQueries = {
       slug: group.slug,
       publicReportsEnabled: group.publicReportsEnabled,
       requireMemberReportApproval: group.requireMemberReportApproval,
+      logoUrl: group.logoUrl ?? null,
       tasksEnabled: isModuleEnabled(group.enabledModules, "tasks"),
       signedIn: Boolean(context.user),
       isMember,
@@ -1950,13 +1954,15 @@ const extraMutations = {
   },
   approveReport: async (
     _parent: unknown,
-    { reportId }: { reportId: string },
+    { reportId, unitIds }: { reportId: string; unitIds?: string[] | null },
     context: GraphQLContext,
   ) => {
     const user = requireUser(context.user);
     const groupId = requireGroup(context.groupId);
     await requireModule(groupId, "tasks");
     await requireRole(user, groupId, LEADER_ROLES);
+    const chosenUnitIds = [...new Set((unitIds ?? []).filter(Boolean))];
+    await requireGroupUnitIds(groupId, chosenUnitIds);
     const report = await loadPendingReport(reportId, groupId);
     let assigneeId: string | null = null;
     if (report.assignToReporter && report.reporterUserId) {
@@ -1969,6 +1975,11 @@ const extraMutations = {
       report.reporterUserId ?? user._id,
       assigneeId,
     );
+    if (chosenUnitIds.length) {
+      await getDb()
+        .insert(taskUnits)
+        .values(chosenUnitIds.map((unitId) => ({ taskId: created.id, unitId })));
+    }
     const [updated] = await getDb()
       .update(reports)
       .set({
@@ -2012,6 +2023,7 @@ const extraMutations = {
       settings: {
         publicReportsEnabled?: boolean | null;
         requireMemberReportApproval?: boolean | null;
+        logoUrl?: string | null;
       };
     },
     context: GraphQLContext,
@@ -2025,6 +2037,13 @@ const extraMutations = {
     }
     if (typeof settings.requireMemberReportApproval === "boolean") {
       patch.requireMemberReportApproval = settings.requireMemberReportApproval;
+    }
+    if (typeof settings.logoUrl === "string") {
+      try {
+        patch.logoUrl = normaliseLogoUrl(settings.logoUrl);
+      } catch (caught) {
+        throw new GraphQLError(caught instanceof Error ? caught.message : "Invalid logo link.");
+      }
     }
     const [updated] = await getDb()
       .update(groups)

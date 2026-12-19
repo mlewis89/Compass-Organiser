@@ -4426,3 +4426,85 @@ html body .ui.modal.task-sheet.sheet-wide {
     max-width: none;
   }
 }
+
+.report-units {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0.25rem 0 0.6rem;
+}
+
+.report-units .field-label {
+  font-size: 0.8rem;
+}
+
+.report-units .group-chip {
+  padding: 0.3rem 0.75rem;
+  font-size: 0.85rem;
+}
+
+/* Group logo */
+
+.qr-head img.qr-head-logo {
+  display: block;
+  max-width: min(14rem, 70%);
+  max-height: 6rem;
+  margin: 0 auto;
+  border-radius: 0;
+  object-fit: contain;
+}
+
+.qr-poster-logo {
+  display: block;
+  max-width: 12rem;
+  max-height: 6rem;
+  margin: 0 auto 0.75rem;
+  object-fit: contain;
+}
+
+.logo-setting {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-top: 0.75rem;
+}
+
+.logo-preview {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 5.5rem;
+  height: 5.5rem;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #f6f7fa;
+  color: var(--muted);
+  font-size: 2rem;
+  font-weight: 700;
+}
+
+.logo-preview img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.logo-form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.logo-form .text-input {
+  width: 100%;
+}
+
+@media (max-width: 600px) {
+  .logo-setting {
+    flex-direction: column;
+  }
+}
