@@ -4,7 +4,43 @@ Scout group organiser for notice-board posts, events, skill-matched tasks, and m
 
 **Live:** [https://compass-organiser.vercel.app](https://compass-organiser.vercel.app)
 
-Public group pages live at `/groups/{slug}` (sample: `/groups/default`). The home page introduces Compass; it does not list a group's events.
+Public group pages live at `/groups/{slug}` (sample: `/groups/default`). Signed-out visitors to `/` see the landing page; signed-in users are sent to `/dashboard`.
+
+## Features added for group roll-out
+
+> **Database change:** run `npm run db:push` once against each Neon database
+> before deploying this version. It adds `groups.public_reports_enabled`,
+> `groups.require_member_report_approval`, `tasks.completed_at`,
+> `tasks.completed_by_user_id`, `tasks.origin`, the `reports` and
+> `app_feedback` tables, and several indexes.
+
+- **Dashboard** (`/dashboard`): My tasks across every group you belong to,
+  "Up for grabs" (skill-matched open tasks across your groups), weekly stats,
+  and a "Who's pitching in" panel for leaders. Completed tasks are hidden
+  unless you tick "Show completed".
+- **Over-capacity flag:** My tasks shows a banner when your open assigned
+  tasks exceed your availability (set on `/tasks#availability`).
+- **QR code for the hall** (`/settings/qr`, leaders): printable poster, PNG
+  download and link. The code opens `/r/{slug}`:
+  - members see open tasks and can report a fault or idea, which becomes a
+    task straight away and is assigned to them unless they untick it
+    (they can hand it back later from My tasks);
+  - anyone else can submit a report, which waits for leader approval on
+    `/settings/qr`.
+  - Toggles on that page: allow public reports, and require approval for
+    members' reports too.
+- **App feedback** (`/feedback`): any signed-in user can send a bug report or
+  feature request. Platform admins (`GROUP_ADMIN_EMAILS`) review them at
+  `/admin/feedback` (Platform menu) and mark them planned, done or declined.
+- **Installable app (PWA):** manifest, icons in `public/icons`, a service
+  worker (`public/sw.js`, registered in production only) and an install
+  prompt (Android/desktop native prompt; iOS "Add to Home Screen" hint).
+  The service worker caches only static assets; pages always come from the
+  network, with `public/offline.html` as the offline fallback.
+- **Speed:** batched task queries (no per-task lookups), client-side
+  navigation, Apollo cache-and-network, self-hosted Lato (no Google Fonts
+  request), and `optimizePackageImports` for Semantic UI and Apollo.
+- **Teams:** leaders add members to units/teams in Settings → Units.
 
 ## Stack
 
