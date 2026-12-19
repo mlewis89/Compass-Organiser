@@ -7,11 +7,10 @@ import {
   Dropdown,
   Form,
   FormField,
+  Icon,
   Input,
-  Label,
   Message,
   Modal,
-  Segment,
 } from "semantic-ui-react";
 import { QUERY_MEMBERS, QUERY_ROLES, QUERY_SINGLE_MEMBER } from "@/lib/client/queries";
 import {
@@ -25,6 +24,7 @@ import {
 import type { Member, Role } from "@/lib/client/types";
 import { usePermissions } from "@/lib/client/usePermissions";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import { Avatar } from "@/components/ui/Panel";
 
 const emptyMember: Member = {
   _id: "",
@@ -92,8 +92,34 @@ export default function MemberModal({ userId, open, onClose, onChanged }: Props)
   }));
 
   return (
-    <Modal open={open} onClose={onClose} size="large" dimmer="blurring">
-      <Segment>
+    <Modal open={open} onClose={onClose} size="small" className="task-sheet" aria-labelledby="member-sheet-title">
+      <header className="sheet-head">
+        <div className="profile-head">
+          <Avatar name={[memberData.preferredName || memberData.firstName, memberData.lastName].filter(Boolean).join(" ") || memberData.displayName || "?"} size="lg" />
+          <div>
+            <h2 id="member-sheet-title">
+              {[memberData.preferredName || memberData.firstName, memberData.lastName].filter(Boolean).join(" ") ||
+                memberData.displayName ||
+                "Member"}
+            </h2>
+            <div className="agenda-meta">
+              {memberData.accountStatus === "invited" ? (
+                <span className="pill pill-accent">Invited</span>
+              ) : null}
+              <span className={memberData.status === "inactive" ? "pill pill-muted" : "pill pill-ok"}>
+                {memberData.status === "inactive" ? "Inactive" : "Active"}
+              </span>
+              {(memberData.role ?? []).length ? (
+                <span>{(memberData.role ?? []).map((role) => role.name).join(", ")}</span>
+              ) : null}
+            </div>
+          </div>
+        </div>
+        <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}>
+          <Icon name="close" />
+        </button>
+      </header>
+      <div className="sheet-body">
         <Form
           onSubmit={(event) => {
             event.preventDefault();
@@ -117,10 +143,11 @@ export default function MemberModal({ userId, open, onClose, onChanged }: Props)
             }).then(() => onChanged());
           }}
         >
+          <div className="form-grid">
           <FormField
             control={Input}
             value={memberData.firstName ?? ""}
-            label="First Name"
+            label="First name"
             name="firstName"
             onChange={handleChange}
             disabled={!canManage}
@@ -128,7 +155,7 @@ export default function MemberModal({ userId, open, onClose, onChanged }: Props)
           <FormField
             control={Input}
             value={memberData.lastName ?? ""}
-            label="Last Name"
+            label="Last name"
             name="lastName"
             onChange={handleChange}
             disabled={!canManage}
@@ -136,7 +163,7 @@ export default function MemberModal({ userId, open, onClose, onChanged }: Props)
           <FormField
             control={Input}
             value={memberData.scoutName ?? ""}
-            label="Scout Name"
+            label="Scout name"
             name="scoutName"
             onChange={handleChange}
             disabled={!canManage}
@@ -157,40 +184,47 @@ export default function MemberModal({ userId, open, onClose, onChanged }: Props)
             onChange={handleChange}
             disabled={!canManage}
           />
-          <FormField
-            control={Input}
-            value={memberData.section ?? ""}
-            label="Section"
-            name="section"
-            onChange={handleChange}
-            disabled={!canManage}
-          />
-          <FormField
-            control={Input}
-            value={memberData.status ?? ""}
-            label="Status"
-            name="status"
-            onChange={handleChange}
-            disabled={!canManage}
-          />
+          <FormField>
+            <label htmlFor="member-section">Section</label>
+            <select
+              id="member-section"
+              className="text-input"
+              name="section"
+              value={memberData.section ?? ""}
+              disabled={!canManage}
+              onChange={(event) => setMemberData({ ...memberData, section: event.target.value || null })}
+            >
+              <option value="">None</option>
+              <option value="JOEYS">Joeys</option>
+              <option value="CUBS">Cubs</option>
+              <option value="SCOUTS">Scouts</option>
+              <option value="VENT">Venturers</option>
+              <option value="ROVER">Rovers</option>
+              {memberData.section && !["JOEYS", "CUBS", "SCOUTS", "VENT", "ROVER"].includes(memberData.section) ? (
+                <option value={memberData.section}>{memberData.section}</option>
+              ) : null}
+            </select>
+          </FormField>
+          </div>
           <FormField>
             <label>Roles</label>
             {(memberData.role ?? []).map((role) => (
-              <Label key={role._id} style={{ marginBottom: "0.25em" }}>
+              <span key={role._id} className="skill-chip role-chip">
                 {role.name}
                 {canManage ? (
-                  <Label.Detail
-                    as="a"
+                  <button
+                    type="button"
+                    aria-label={`Remove role ${role.name}`}
                     onClick={() =>
                       void removeMemberRole({
                         variables: { userId, roleId: role._id },
                       }).then(() => refetch())
                     }
                   >
-                    x
-                  </Label.Detail>
+                    <Icon name="close" />
+                  </button>
                 ) : null}
-              </Label>
+              </span>
             ))}
             {canManage ? (
               <Dropdown
@@ -227,32 +261,48 @@ export default function MemberModal({ userId, open, onClose, onChanged }: Props)
               {resendMessage ? <Message positive>{resendMessage}</Message> : null}
             </FormField>
           ) : null}
-          {canManage ? <Button type="submit">Save Changes</Button> : null}
-          {canManage ? (
-            <Button
-              type="button"
-              onClick={() =>
-                void setMemberStatus({
-                  variables: {
-                    userId,
-                    status: memberData.status === "active" ? "inactive" : "active",
-                  },
-                }).then(() => onChanged())
-              }
-            >
-              {memberData.status === "active" ? "Deactivate" : "Reactivate"}
-            </Button>
-          ) : null}
-          {canManage ? (
-            <Button type="button" negative onClick={() => setRemoveCheckOpen(true)}>
-              Remove from Group
-            </Button>
-          ) : null}
-          <Button type="button" onClick={onClose}>
-            Close
-          </Button>
+          <div className="sheet-actions">
+            {canManage ? (
+              <div className="sheet-actions-start">
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() =>
+                    void setMemberStatus({
+                      variables: {
+                        userId,
+                        status: memberData.status === "inactive" ? "active" : "inactive",
+                      },
+                    }).then(() => {
+                      void refetch();
+                      onChanged();
+                    })
+                  }
+                >
+                  {memberData.status === "inactive" ? "Reactivate" : "Deactivate"}
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn danger"
+                  aria-label="Remove from group"
+                  title="Remove from group"
+                  onClick={() => setRemoveCheckOpen(true)}
+                >
+                  <Icon name="user delete" />
+                </button>
+              </div>
+            ) : null}
+            <button type="button" className="btn btn-ghost" onClick={onClose}>
+              Close
+            </button>
+            {canManage ? (
+              <button type="submit" className="btn btn-primary">
+                Save
+              </button>
+            ) : null}
+          </div>
         </Form>
-      </Segment>
+      </div>
       <ConfirmDialog
         open={removeCheckOpen}
         header="Confirm Remove"

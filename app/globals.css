@@ -4036,3 +4036,104 @@ html body .ui.modal.task-sheet {
     flex: 1;
   }
 }
+
+/* ---------- Board (kanban) refresh ---------- */
+
+.task-group .task-kanban {
+  margin-top: 0.6rem;
+}
+
+html body .task-kanban-column {
+  border: 0;
+  border-radius: 14px;
+  background: #f1f3f7;
+  padding: 0.6rem;
+}
+
+html body .task-kanban-column-header {
+  padding: 0.15rem 0.3rem 0.35rem;
+  font-size: 0.9rem;
+}
+
+html body .task-kanban-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+  padding: 0.65rem 0.7rem;
+}
+
+html body .task-kanban-card:hover {
+  border-color: #cfd5e2;
+}
+
+.task-kanban-card-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+}
+
+.task-kanban-card-top .task-tick {
+  width: 1.3rem;
+  height: 1.3rem;
+  margin-top: 0.05rem;
+}
+
+html body .task-kanban-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  padding-left: 1.85rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.task-kanban-card-meta .avatar-stack {
+  display: inline-flex;
+  margin-left: auto;
+}
+
+html body .task-kanban-card.is-nested {
+  box-shadow: none;
+  background: #fbfbfd;
+}
+
+.profile-head {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.profile-head h2 {
+  margin-bottom: 0.25rem;
+}
+
+.role-chip {
+  margin: 0 0.35rem 0.4rem 0;
+  background: var(--brand-50);
+  color: var(--brand);
+}
+
+.task-sheet .form-grid .field {
+  margin-bottom: 1em;
+}
+
+html body .ui.form .field > .role-chip {
+  display: inline-flex;
+  width: auto;
+}
+
+@media (max-width: 767px) {
+  .work-panel {
+    padding: 0.9rem 0.8rem 0.85rem;
+  }
+
+  .page-head h1,
+  .dash-head h1 {
+    font-size: 1.5rem;
+  }
+}
