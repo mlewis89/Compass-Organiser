@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { useMutation, useQuery } from "@apollo/client";
 import { useState } from "react";
-import { QUERY_OPEN_TASKS_ALL_GROUPS } from "@/lib/client/queries";
+import { QUERY_MY_CAPACITY, QUERY_OPEN_TASKS_ALL_GROUPS } from "@/lib/client/queries";
 import { ASSIGN_USER_TASK } from "@/lib/client/mutations";
 import type { Task } from "@/lib/client/types";
 import TaskCard from "@/components/work/TaskCard";
 import TaskModal from "@/components/TaskModal";
 import { useToast } from "@/components/work/Toast";
 
-const REFETCH = ["MyWork", "OpenTasksAllGroups", "SuggestedTasks", "UnitBuckets", "UnassignedTasks"];
+const REFETCH = ["MyWork", "MyCapacity", "OpenTasksAllGroups", "SuggestedTasks", "UnitBuckets", "UnassignedTasks"];
 
 /** Open, unclaimed tasks that suit you, from every group you belong to. */
 export default function UpForGrabs({
@@ -28,9 +28,17 @@ export default function UpForGrabs({
   const toast = useToast();
   const [pickingId, setPickingId] = useState<string | null>(null);
   const [activeTask, setActiveTask] = useState<string | null>(null);
+  const [showAnyway, setShowAnyway] = useState(false);
+  const { data: capacityData, loading: capacityLoading } = useQuery<{
+    myTaskStats: { openCount: number; availability: number };
+  }>(QUERY_MY_CAPACITY);
+  const capacity = capacityData?.myTaskStats;
+  // Once your plate is full we stop offering more, so people don't overcommit.
+  const atCapacity = capacity ? capacity.openCount >= capacity.availability : false;
+  const hideSuggestions = atCapacity && !showAnyway;
   const { data, loading } = useQuery<{ openTasksAllGroups: Task[] }>(
     QUERY_OPEN_TASKS_ALL_GROUPS,
-    { variables: { limit, groupSlug } },
+    { variables: { limit, groupSlug }, skip: capacityLoading || hideSuggestions },
   );
   const [assign] = useMutation(ASSIGN_USER_TASK, {
     refetchQueries: REFETCH,
@@ -65,7 +73,29 @@ export default function UpForGrabs({
           </Link>
         ) : null}
       </header>
-      {loading && !data ? (
+      {hideSuggestions && capacity ? (
+        <div className="work-empty capacity-full">
+          <strong>Your plate is full.</strong>
+          <span>
+            {capacity.availability === 0
+              ? "Your availability is set to 0, so we won't suggest anything for now."
+              : `You've taken on ${capacity.openCount} task${capacity.openCount === 1 ? "" : "s"} and your availability is ${capacity.availability}.`}{" "}
+            Finish or hand one back, or raise your availability, to see more.
+          </span>
+          <div className="capacity-actions">
+            <Link href="/tasks#availability" className="btn btn-ghost btn-sm">
+              Change availability
+            </Link>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setShowAnyway(true)}
+            >
+              Show anyway
+            </button>
+          </div>
+        </div>
+      ) : (loading && !data) || capacityLoading ? (
         <div className="task-skeletons" aria-label="Loading tasks">
           <span />
           <span />

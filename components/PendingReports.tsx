@@ -8,7 +8,7 @@ import { APPROVE_REPORT, REJECT_REPORT } from "@/lib/client/mutations";
 import type { PendingReport } from "@/lib/client/types";
 import { useToast } from "@/components/work/Toast";
 
-const REFETCH = ["PendingReports", "UnitBuckets", "UnassignedTasks", "OpenTasksAllGroups", "MyWork"];
+const REFETCH = ["PendingReports", "UnitBuckets", "UnassignedTasks", "OpenTasksAllGroups", "MyWork", "MyCapacity"];
 
 /** Leader queue for QR fault/idea reports that need approval before becoming tasks. */
 export default function PendingReports({ compact = false }: { compact?: boolean }) {

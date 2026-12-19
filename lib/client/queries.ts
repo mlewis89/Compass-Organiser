@@ -569,6 +569,16 @@ export const QUERY_MY_WORK = gql`
   }
 `;
 
+/** Just enough to tell whether you have room for more tasks. */
+export const QUERY_MY_CAPACITY = gql`
+  query MyCapacity {
+    myTaskStats {
+      openCount
+      availability
+    }
+  }
+`;
+
 export const QUERY_OPEN_TASKS_ALL_GROUPS = gql`
   query OpenTasksAllGroups($limit: Int, $groupSlug: String) {
     openTasksAllGroups(limit: $limit, groupSlug: $groupSlug) {

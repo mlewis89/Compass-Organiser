@@ -32,7 +32,7 @@ export default function TimeSlider() {
     },
   });
   const [saveUserTime] = useMutation(UPDATE_ME_TIME, {
-    refetchQueries: ["MyWork", "OpenTasksAllGroups"],
+    refetchQueries: ["MyWork", "MyCapacity", "OpenTasksAllGroups"],
   });
   const value = state.TimeAvailable === "" ? 0 : Number(state.TimeAvailable);
 

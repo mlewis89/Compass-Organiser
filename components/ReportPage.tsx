@@ -37,7 +37,7 @@ export default function ReportPage({ slug, groupName }: Props) {
   const [result, setResult] = useState<{ status: string; message: string } | null>(null);
   const [opening, setOpening] = useState(false);
   const [submit, { loading: submitting }] = useMutation(SUBMIT_REPORT, {
-    refetchQueries: ["MyWork", "PendingReports"],
+    refetchQueries: ["MyWork", "MyCapacity", "PendingReports"],
   });
 
   const openTasks = async () => {

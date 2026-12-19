@@ -15,7 +15,7 @@ import { useToast } from "@/components/work/Toast";
 import { usePermissions } from "@/lib/client/usePermissions";
 import { TASK_STATUS, isCompleteStatus, interpretedPriority } from "@/lib/taskStatus";
 
-const REFETCH = ["MyWork", "OpenTasksAllGroups", "SuggestedTasks", "UnitBuckets", "UnassignedTasks"];
+const REFETCH = ["MyWork", "MyCapacity", "OpenTasksAllGroups", "SuggestedTasks", "UnitBuckets", "UnassignedTasks"];
 
 function sortOpen(a: Task, b: Task) {
   const progress = (t: Task) => (t.status === TASK_STATUS.inProgress ? 0 : 1);

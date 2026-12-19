@@ -222,7 +222,7 @@ export default function TaskModal({
     { query: QUERY_ME_TASKS },
   ];
 
-  const workRefetch = ["MyWork", "OpenTasksAllGroups", "UnitBuckets", "UnassignedTasks", "SingleTask"];
+  const workRefetch = ["MyWork", "MyCapacity", "OpenTasksAllGroups", "UnitBuckets", "UnassignedTasks", "SingleTask"];
   const [removeUserFromTask] = useMutation(REMOVE_USER_TASK, { refetchQueries: workRefetch });
   const [assignUserTask] = useMutation(ASSIGN_USER_TASK, { refetchQueries: workRefetch });
   const [setTaskStatus] = useMutation(SET_TASK_STATUS, { refetchQueries: workRefetch });

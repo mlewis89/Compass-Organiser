@@ -1477,6 +1477,14 @@ textarea.bulk-task-paste {
   color: var(--ink);
 }
 
+.capacity-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+
 .work-toggle {
   margin-top: 0.6rem;
   padding: 0.35rem 0;
