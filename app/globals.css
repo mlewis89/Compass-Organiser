@@ -4651,3 +4651,212 @@ html body .prop-value .prop-select.ui.active.dropdown {
   color: var(--muted);
   font-size: 0.8rem;
 }
+
+/* ---------- Platform admin ---------- */
+
+.admin-split {
+  margin-bottom: 1.25rem;
+}
+
+.member-row.is-selected {
+  background: #eef1f8;
+}
+
+.member-row.is-selected .member-name {
+  color: var(--brand);
+}
+
+.member-row.member-row-static {
+  cursor: default;
+}
+
+.member-row.member-row-static:hover {
+  background: none;
+}
+
+.role-tags .pill {
+  white-space: nowrap;
+}
+
+.admin-group-head {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  margin-bottom: 1rem;
+}
+
+.admin-group-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.admin-group-title h2 {
+  margin: 0;
+  font-size: 1.3rem;
+  overflow-wrap: anywhere;
+}
+
+.admin-group-title p {
+  margin: 0.1rem 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.admin-subhead {
+  margin: 1.25rem 0 0.4rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.admin-group-head + .admin-subhead {
+  margin-top: 0;
+}
+
+.admin-add {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  margin-top: 0.5rem;
+}
+
+.admin-add .admin-subhead {
+  margin-top: 0.75rem;
+  margin-bottom: 0;
+}
+
+.admin-add select.text-input {
+  width: 100%;
+}
+
+.admin-danger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 1.5rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid #f3d3cc;
+  border-radius: 12px;
+  background: #fffaf8;
+}
+
+.admin-danger p {
+  margin: 0.15rem 0 0;
+  font-size: 0.88rem;
+}
+
+.btn.btn-danger {
+  border-color: #f0b8ad;
+  color: #b42318;
+}
+
+.btn.btn-danger:hover {
+  background: #fde8e3;
+}
+
+.orphan-row select.text-input {
+  flex: none;
+  width: 13rem;
+  padding: 0.45rem 0.6rem;
+}
+
+.slug-field {
+  display: flex;
+  align-items: stretch;
+}
+
+.slug-prefix {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.7rem;
+  border: 1px solid #d5dae5;
+  border-right: 0;
+  border-radius: 10px 0 0 10px;
+  background: #f6f7fa;
+  color: var(--muted);
+}
+
+.slug-field .text-input {
+  flex: 1;
+  border-radius: 0 10px 10px 0;
+}
+
+.settings-tab .count-badge {
+  margin-left: 0.4rem;
+  min-width: 1.2rem;
+  height: 1.2rem;
+  font-size: 0.72rem;
+}
+
+@media (max-width: 767px) {
+  .role-tags {
+    display: none;
+  }
+
+  .orphan-row {
+    flex-wrap: wrap;
+  }
+
+  .orphan-row select.text-input {
+    flex: 1;
+    width: auto;
+  }
+
+  .admin-danger {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+.admin-skills.split-grid {
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+}
+
+.admin-side {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.admin-skills .add-row {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
+}
+
+.admin-search {
+  margin-bottom: 0.75rem;
+}
+
+.merge-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.merge-steps select.text-input,
+html body .merge-steps .merge-sources.ui.dropdown {
+  width: 100%;
+}
+
+.merge-summary {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.7rem 0.85rem;
+  border-radius: 10px;
+  background: #eef3fb;
+  font-size: 0.9rem;
+}
+
+.merge-summary > .icon {
+  margin: 0;
+  color: var(--brand);
+}
+
+@media (max-width: 991px) {
+  .admin-skills.split-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

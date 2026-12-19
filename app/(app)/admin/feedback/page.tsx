@@ -5,7 +5,6 @@ import { useState } from "react";
 import { QUERY_ADMIN_APP_FEEDBACK } from "@/lib/client/queries";
 import { UPDATE_APP_FEEDBACK } from "@/lib/client/mutations";
 import type { AppFeedbackItem } from "@/lib/client/types";
-import { usePermissions } from "@/lib/client/usePermissions";
 import { useToast } from "@/components/work/Toast";
 import {
   FEEDBACK_KIND_LABEL,
@@ -92,19 +91,14 @@ function FeedbackCard({ item }: { item: AppFeedbackItem }) {
 }
 
 export default function AdminFeedbackPage() {
-  const { permissions, loading: permissionsLoading } = usePermissions();
   const [filter, setFilter] = useState<Filter>("new");
   const { data, loading } = useQuery<{
     adminAppFeedback: AppFeedbackItem[];
     adminAppFeedbackCounts: Counts;
   }>(QUERY_ADMIN_APP_FEEDBACK, {
     variables: { status: filter === "all" ? null : filter },
-    skip: !permissions.isPlatformAdmin,
   });
 
-  if (!permissionsLoading && !permissions.isPlatformAdmin) {
-    return <p className="work-muted">Only platform admins can see app feedback.</p>;
-  }
   const counts = data?.adminAppFeedbackCounts;
   const items = data?.adminAppFeedback ?? [];
 
