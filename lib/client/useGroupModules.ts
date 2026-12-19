@@ -29,6 +29,7 @@ export function useGroupModules() {
   return {
     enabledModules,
     activeGroup: data?.activeGroup ?? null,
+    myGroups: data?.myGroups ?? [],
     loading: !isLoaded || loading,
     refetch,
   };

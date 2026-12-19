@@ -7,17 +7,11 @@ import {
   Dropdown,
   Form,
   FormField,
-  Header,
+  Icon,
   Input,
   Message,
-  Segment,
-  Table,
-  TableBody,
-  TableCell,
-  TableHeader,
-  TableHeaderCell,
-  TableRow,
 } from "semantic-ui-react";
+import { Avatar, EmptyState, Panel, SkeletonRows } from "@/components/ui/Panel";
 import { QUERY_MEMBERS, QUERY_UNITS } from "@/lib/client/queries";
 import {
   ADD_UNIT,
@@ -181,12 +175,10 @@ export default function UnitsPanel() {
   };
 
   return (
-    <Segment padded>
-      <Header as="h3">Units</Header>
-      <p>
-        Units are named teams inside this group. Assign members here, then pick a
-        unit on a task so members can be suggested that work. It only appears in
-        My Tasks after someone is named as responsible or adds it themselves.
+    <Panel title="Units" badge={units.length ? <span className="work-chip">{units.length}</span> : null}>
+      <p className="work-muted">
+        Units are teams inside this group, like Cubs or the committee. Put members in a unit, then
+        give tasks a unit so the right people see them.
       </p>
       {message ? <Message positive content={message} /> : null}
       {error ? <Message negative content={error} /> : null}
@@ -216,47 +208,42 @@ export default function UnitsPanel() {
         </FormField>
       </Form>
 
-      <Table celled selectable>
-        <TableHeader>
-          <TableRow>
-            <TableHeaderCell>Name</TableHeaderCell>
-            <TableHeaderCell>Members</TableHeaderCell>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {loading ? (
-            <TableRow>
-              <TableCell colSpan={2}>Loading…</TableCell>
-            </TableRow>
-          ) : units.length === 0 ? (
-            <TableRow>
-              <TableCell colSpan={2}>No units yet.</TableCell>
-            </TableRow>
-          ) : (
-            units.map((unit) => (
-              <TableRow
-                key={unit._id}
-                active={unit._id === selectedUnitId}
-                onClick={() => setSelectedUnitId(unit._id)}
-              >
-                <TableCell>{unit.name}</TableCell>
-                <TableCell>
-                  {(unit.members ?? []).length === 0
-                    ? "—"
-                    : (unit.members ?? [])
-                        .map((member) => member.displayName)
-                        .filter(Boolean)
-                        .join(", ")}
-                </TableCell>
-              </TableRow>
-            ))
-          )}
-        </TableBody>
-      </Table>
-
-      {selectedUnit ? (
-        <Segment>
-          <Header as="h4">Edit {selectedUnit.name}</Header>
+      {loading ? (
+        <SkeletonRows count={3} />
+      ) : units.length === 0 ? (
+        <EmptyState title="No units yet">Create one above, for example Cubs or Committee.</EmptyState>
+      ) : (
+        <ul className="member-list unit-list">
+          {units.map((unit) => {
+            const people = (unit.members ?? []).map((member) => member.displayName ?? "").filter(Boolean);
+            const open = unit._id === selectedUnitId;
+            return (
+              <li key={unit._id}>
+                <button
+                  type="button"
+                  className={open ? "member-row is-open" : "member-row"}
+                  aria-expanded={open}
+                  onClick={() => setSelectedUnitId(open ? null : unit._id)}
+                >
+                  <span className="unit-icon" aria-hidden="true">
+                    <Icon name="users" />
+                  </span>
+                  <span className="member-main">
+                    <span className="member-name">{unit.name}</span>
+                    <span className="member-sub">
+                      {people.length ? people.join(", ") : "No members yet"}
+                    </span>
+                  </span>
+                  <span className="avatar-stack" aria-hidden="true">
+                    {people.slice(0, 4).map((name) => (
+                      <Avatar key={name} name={name} size="sm" />
+                    ))}
+                  </span>
+                  <Icon name={open ? "angle up" : "angle down"} className="member-chevron" />
+                </button>
+                {open && selectedUnit ? (
+        <div className="edit-sheet">
+          <h3 className="sr-only">Edit {selectedUnit.name}</h3>
           <Form
             onSubmit={(event) => {
               event.preventDefault();
@@ -317,8 +304,14 @@ export default function UnitsPanel() {
               Delete unit
             </Button>
           </Form>
-        </Segment>
-      ) : null}
+        </div>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
 
       <ConfirmDialog
         open={deleteOpen}
@@ -329,6 +322,6 @@ export default function UnitsPanel() {
           void handleDelete();
         }}
       />
-    </Segment>
+    </Panel>
   );
 }

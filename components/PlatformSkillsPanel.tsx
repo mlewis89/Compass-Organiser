@@ -2,23 +2,7 @@
 
 import { useMutation, useQuery } from "@apollo/client";
 import { useMemo, useState } from "react";
-import {
-  Button,
-  Checkbox,
-  Form,
-  FormField,
-  Header,
-  Input,
-  Label,
-  Message,
-  Segment,
-  Table,
-  TableBody,
-  TableCell,
-  TableHeader,
-  TableHeaderCell,
-  TableRow,
-} from "semantic-ui-react";
+import { Icon } from "semantic-ui-react";
 import {
   QUERY_ADMIN_GROUP_SKILLS,
   QUERY_PLATFORM_SKILLS,
@@ -31,27 +15,30 @@ import {
   UPDATE_SKILL_CATALOG,
 } from "@/lib/client/mutations";
 import type { Skill } from "@/lib/client/types";
+import ConfirmDialog from "@/components/ConfirmDialog";
+import SearchMultiSelect from "@/components/SearchMultiSelect";
+import { EmptyState, Panel, SkeletonRows } from "@/components/ui/Panel";
+import { useToast } from "@/components/work/Toast";
 
 function skillLabel(skill: Skill) {
-  const statusNote =
-    skill.status === "archived"
-      ? ", archived"
-      : skill.status === "pending"
-        ? ", pending"
-        : "";
-  if (skill.scope === "platform") {
-    return `${skill.name} (platform${statusNote})`;
-  }
-  const groupName = skill.group?.name ?? "group";
-  return `${skill.name} (${groupName}${statusNote})`;
+  const where = skill.scope === "platform" ? "shared" : (skill.group?.name ?? "a group");
+  const note = skill.status === "archived" ? ", archived" : skill.status === "pending" ? ", pending" : "";
+  return `${skill.name} (${where}${note})`;
+}
+
+function usage(skill: Skill) {
+  const tasks = skill.taskCount ?? 0;
+  const people = skill.userCount ?? 0;
+  return `${tasks} task${tasks === 1 ? "" : "s"} · ${people} ${people === 1 ? "person" : "people"}`;
 }
 
 export default function PlatformSkillsPanel() {
   const [includeArchivedGroups, setIncludeArchivedGroups] = useState(false);
   const [name, setName] = useState("");
   const [parentId, setParentId] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const toast = useToast();
+  const [search, setSearch] = useState("");
+  const [confirmMerge, setConfirmMerge] = useState(false);
   const [mergeTargetId, setMergeTargetId] = useState("");
   const [mergeSourceIds, setMergeSourceIds] = useState<string[]>([]);
 
@@ -127,377 +114,290 @@ export default function PlatformSkillsPanel() {
     await Promise.all([refetchPlatform(), refetchGroups()]);
   };
 
-  const toggleMergeSource = (skillId: string, checked: boolean) => {
-    setMergeSourceIds((current) => {
-      if (!checked) {
-        return current.filter((id) => id !== skillId);
-      }
-      if (skillId === mergeTargetId || current.includes(skillId)) {
-        return current;
-      }
-      return [...current, skillId];
-    });
-  };
+  const fail = (caught: unknown) =>
+    toast({ message: caught instanceof Error && caught.message ? caught.message : "Something went wrong." });
+
+  const query = search.trim().toLowerCase();
+  const shownPlatform = query
+    ? platformDefaults.filter((skill) => (skill.name ?? "").toLowerCase().includes(query))
+    : platformDefaults;
+  const keepOptions = mergeCandidates
+    .filter((skill) => skill.scope === "platform" && skill.status === "approved")
+    .map((skill) => ({ key: skill._id, value: skill._id, text: skill.name ?? "Unnamed", description: usage(skill) }));
+  const sourceOptions = mergeCandidates
+    .filter((skill) => skill._id !== mergeTargetId)
+    .map((skill) => ({ key: skill._id, value: skill._id, text: skillLabel(skill), description: usage(skill) }));
 
   return (
-    <>
-      {error ? <Message negative content={error} /> : null}
-      {message ? <Message positive content={message} /> : null}
-
-      <Segment padded>
-        <Header as="h3">Group skills</Header>
-        <p>
-          Promote a group skill to the platform catalog. Existing tasks and
-          users keep pointing at the same skill.
-        </p>
-        <div style={{ margin: "0 0 1rem" }}>
-          <Checkbox
-            label="Include archived group skills"
-            checked={includeArchivedGroups}
-            onChange={(_event, field) =>
-              setIncludeArchivedGroups(Boolean(field.checked))
-            }
-          />
-        </div>
-        <Table celled compact>
-          <TableHeader>
-            <TableRow>
-              <TableHeaderCell>Name</TableHeaderCell>
-              <TableHeaderCell>Group</TableHeaderCell>
-              <TableHeaderCell>Parent</TableHeaderCell>
-              <TableHeaderCell>Tasks</TableHeaderCell>
-              <TableHeaderCell>Users</TableHeaderCell>
-              <TableHeaderCell>Actions</TableHeaderCell>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {loadingGroups ? (
-              <TableRow>
-                <TableCell colSpan={6}>Loading…</TableCell>
-              </TableRow>
-            ) : groupSkills.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={6}>No group skills.</TableCell>
-              </TableRow>
-            ) : (
-              groupSkills.map((skill) => (
-                <TableRow key={skill._id}>
-                  <TableCell>
-                    {skill.name}
-                    {skill.status === "archived" ? (
-                      <Label size="mini" style={{ marginLeft: "0.5rem" }}>
-                        archived
-                      </Label>
-                    ) : null}
-                  </TableCell>
-                  <TableCell>{skill.group?.name ?? "—"}</TableCell>
-                  <TableCell>
-                    {skill.parentId
-                      ? parentNameById.get(skill.parentId) ?? "—"
-                      : "—"}
-                  </TableCell>
-                  <TableCell>{skill.taskCount ?? 0}</TableCell>
-                  <TableCell>{skill.userCount ?? 0}</TableCell>
-                  <TableCell>
-                    {skill.status !== "archived" ? (
-                      <Button
-                        size="mini"
-                        type="button"
-                        loading={promoting}
-                        onClick={() => {
-                          setError(null);
-                          setMessage(null);
-                          void promoteSkill({
-                            variables: { skillId: skill._id },
-                          })
-                            .then(() => {
-                              setMessage(
-                                `“${skill.name}” is now a platform skill`,
-                              );
-                              return refresh();
-                            })
-                            .catch((err: Error) => setError(err.message));
-                        }}
-                      >
-                        Promote
-                      </Button>
-                    ) : (
-                      "—"
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </Segment>
-
-      <Segment padded>
-        <Header as="h3">Merge skills</Header>
-        <p>
-          Collapse duplicate skills into one entity. Keep a platform skill so
-          every group can still use it. Tasks and users on the merged skills
-          move onto that platform skill.
-        </p>
-        <Table celled compact>
-          <TableHeader>
-            <TableRow>
-              <TableHeaderCell>Keep</TableHeaderCell>
-              <TableHeaderCell>Merge</TableHeaderCell>
-              <TableHeaderCell>Name</TableHeaderCell>
-              <TableHeaderCell>Scope</TableHeaderCell>
-              <TableHeaderCell>Tasks</TableHeaderCell>
-              <TableHeaderCell>Users</TableHeaderCell>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {loadingPlatform || loadingGroups ? (
-              <TableRow>
-                <TableCell colSpan={6}>Loading…</TableCell>
-              </TableRow>
-            ) : mergeCandidates.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={6}>No skills to merge.</TableCell>
-              </TableRow>
-            ) : (
-              mergeCandidates.map((skill) => (
-                <TableRow key={skill._id}>
-                  <TableCell collapsing>
-                    <input
-                      type="radio"
-                      name="merge-target"
-                      aria-label={`Keep ${skill.name}`}
-                      disabled={skill.scope !== "platform"}
-                      checked={mergeTargetId === skill._id}
-                      onChange={() => {
-                        setMergeTargetId(skill._id);
-                        setMergeSourceIds((current) =>
-                          current.filter((id) => id !== skill._id),
-                        );
-                      }}
-                    />
-                  </TableCell>
-                  <TableCell collapsing>
-                    <Checkbox
-                      checked={mergeSourceIds.includes(skill._id)}
-                      disabled={mergeTargetId === skill._id}
-                      aria-label={`Merge ${skill.name}`}
-                      onChange={(_event, field) =>
-                        toggleMergeSource(skill._id, Boolean(field.checked))
-                      }
-                    />
-                  </TableCell>
-                  <TableCell>
-                    {skill.name}
-                    {skill.status === "archived" || skill.status === "pending" ? (
-                      <Label size="mini" style={{ marginLeft: "0.5rem" }}>
-                        {skill.status}
-                      </Label>
-                    ) : null}
-                  </TableCell>
-                  <TableCell>
-                    {skill.scope === "platform"
-                      ? "Platform"
-                      : (skill.group?.name ?? "Group")}
-                  </TableCell>
-                  <TableCell>{skill.taskCount ?? 0}</TableCell>
-                  <TableCell>{skill.userCount ?? 0}</TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-        {canMerge && mergeTarget ? (
-          <Message info>
-            Merge {mergeSources.map(skillLabel).join(", ")} into{" "}
-            {skillLabel(mergeTarget)}. {mergeSourceTaskCount} task
-            {mergeSourceTaskCount === 1 ? "" : "s"} and {mergeSourceUserCount}{" "}
-            user{mergeSourceUserCount === 1 ? "" : "s"} will move. Removed
-            names: {mergeSources.map((skill) => skill.name).join(", ")}.
-          </Message>
-        ) : (
-          <p>
-            Select a platform skill to keep and at least one skill to merge into
-            it.
-          </p>
-        )}
-        <Button
-          type="button"
-          primary
-          disabled={!canMerge}
-          loading={merging}
-          onClick={() => {
-            if (!canMerge || !mergeTarget) {
-              return;
-            }
-            const confirmed = window.confirm(
-              `Merge ${mergeSources.map((skill) => skill.name).join(", ")} into ${mergeTarget.name}? This cannot be undone.`,
-            );
-            if (!confirmed) {
-              return;
-            }
-            setError(null);
-            setMessage(null);
-            void mergeSkills({
-              variables: {
-                targetId: mergeTarget._id,
-                sourceIds: mergeSources.map((skill) => skill._id),
-              },
-            })
-              .then(() => {
-                setMergeSourceIds([]);
-                setMessage(`Merged into “${mergeTarget.name}”`);
-                return refresh();
-              })
-              .catch((err: Error) => setError(err.message));
-          }}
-        >
-          Merge skills
-        </Button>
-      </Segment>
-
-      <Segment padded>
-        <Header as="h3">Platform skill defaults</Header>
-        <p>Approved skills appear in every group&apos;s skill pickers.</p>
-
-        <Form
+    <div className="admin-skills split-grid">
+      <Panel
+        title="Shared skills"
+        badge={platformDefaults.length ? <span className="count-badge count-badge-muted">{platformDefaults.length}</span> : null}
+      >
+        <p className="work-muted">Every group sees these in its skill pickers. Rename one by editing its name.</p>
+        <form
+          className="add-row"
           onSubmit={(event) => {
             event.preventDefault();
-            setError(null);
-            setMessage(null);
             if (!name.trim()) {
-              setError("Name is required");
               return;
             }
-            void createSkill({
-              variables: {
-                skill: { name: name.trim(), parentId: parentId || undefined },
-              },
-            })
+            void createSkill({ variables: { skill: { name: name.trim(), parentId: parentId || undefined } } })
               .then(() => {
+                toast({ message: `"${name.trim()}" added.` });
                 setName("");
                 setParentId("");
-                setMessage("Platform skill created");
                 return refresh();
               })
-              .catch((err: Error) => setError(err.message));
+              .catch(fail);
           }}
         >
-          <FormField
-            control={Input}
-            label="New platform skill"
-            placeholder="Skill name"
+          <input
+            className="text-input"
+            placeholder="New shared skill, e.g. First aid"
+            aria-label="New shared skill name"
             value={name}
-            onChange={(
-              _event: React.ChangeEvent<HTMLInputElement>,
-              field: { value?: string },
-            ) => setName(field.value ?? "")}
+            onChange={(event) => setName(event.target.value)}
           />
-          <FormField>
-            <label>Parent (optional)</label>
-            <select
-              value={parentId}
-              onChange={(event) => setParentId(event.target.value)}
-            >
-              <option value="">None</option>
-              {parentOptions.map((skill) => (
-                <option key={skill._id} value={skill._id}>
-                  {skill.name}
-                </option>
-              ))}
-            </select>
-          </FormField>
-          <Button type="submit" primary loading={creating}>
-            Add platform skill
-          </Button>
-        </Form>
-
-        <Table celled compact>
-          <TableHeader>
-            <TableRow>
-              <TableHeaderCell>Name</TableHeaderCell>
-              <TableHeaderCell>Parent</TableHeaderCell>
-              <TableHeaderCell>Status</TableHeaderCell>
-              <TableHeaderCell>Tasks</TableHeaderCell>
-              <TableHeaderCell>Users</TableHeaderCell>
-              <TableHeaderCell>Actions</TableHeaderCell>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {loadingPlatform ? (
-              <TableRow>
-                <TableCell colSpan={6}>Loading…</TableCell>
-              </TableRow>
-            ) : (
-              platformDefaults.map((skill) => (
-                <TableRow key={skill._id}>
-                  <TableCell>
-                    <Input
-                      fluid
+          <select
+            className="text-input"
+            aria-label="Parent skill (optional)"
+            value={parentId}
+            onChange={(event) => setParentId(event.target.value)}
+          >
+            <option value="">No parent</option>
+            {parentOptions.map((skill) => (
+              <option key={skill._id} value={skill._id}>
+                Under {skill.name}
+              </option>
+            ))}
+          </select>
+          <button type="submit" className="btn btn-primary" disabled={creating || !name.trim()}>
+            {creating ? "Adding…" : "Add"}
+          </button>
+        </form>
+        {platformDefaults.length > 8 ? (
+          <label className="search-field admin-search">
+            <Icon name="search" />
+            <input
+              type="search"
+              placeholder="Search shared skills"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </label>
+        ) : null}
+        {loadingPlatform && !platformData ? (
+          <SkeletonRows count={4} />
+        ) : shownPlatform.length === 0 ? (
+          <EmptyState title={platformDefaults.length ? "No match" : "No shared skills yet"}>
+            {platformDefaults.length ? "Try another word." : "Add the first one above."}
+          </EmptyState>
+        ) : (
+          <ul className="member-list">
+            {shownPlatform.map((skill) => {
+              const archived = skill.status === "archived";
+              return (
+                <li key={skill._id} className={archived ? "skill-row is-archived" : "skill-row"}>
+                  <span className="unit-icon" aria-hidden="true">
+                    <Icon name="wrench" />
+                  </span>
+                  <span className="member-main">
+                    <input
+                      className="inline-edit"
+                      aria-label={`Rename ${skill.name ?? "skill"}`}
                       defaultValue={skill.name ?? ""}
-                      onBlur={(event: React.FocusEvent<HTMLInputElement>) => {
+                      onBlur={(event) => {
                         const next = event.target.value.trim();
                         if (!next || next === skill.name) {
                           return;
                         }
-                        void updateSkill({
-                          variables: {
-                            skillId: skill._id,
-                            skill: { name: next },
-                          },
-                        }).then(() => refresh());
+                        void updateSkill({ variables: { skillId: skill._id, skill: { name: next } } })
+                          .then(() => {
+                            toast({ message: `Renamed to "${next}".` });
+                            return refresh();
+                          })
+                          .catch(fail);
                       }}
                     />
-                    {skill.status === "archived" ? (
-                      <Label size="mini" style={{ marginLeft: "0.5rem" }}>
-                        archived
-                      </Label>
+                    <span className="member-sub">
+                      {skill.parentId ? `Under ${parentNameById.get(skill.parentId) ?? "another skill"} · ` : ""}
+                      {usage(skill)}
+                    </span>
+                  </span>
+                  {archived ? <span className="pill pill-muted">Archived</span> : null}
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => {
+                      const action = archived
+                        ? updateSkill({ variables: { skillId: skill._id, skill: { status: "approved" } } })
+                        : archiveSkill({ variables: { skillId: skill._id } });
+                      void action
+                        .then(() => {
+                          toast({ message: archived ? `"${skill.name}" restored.` : `"${skill.name}" archived.` });
+                          return refresh();
+                        })
+                        .catch(fail);
+                    }}
+                  >
+                    {archived ? "Restore" : "Archive"}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Panel>
+
+      <div className="admin-side">
+        <Panel
+          title="Made by groups"
+          badge={groupSkills.length ? <span className="count-badge count-badge-muted">{groupSkills.length}</span> : null}
+          action={
+            <label className="inline-check">
+              <input
+                type="checkbox"
+                checked={includeArchivedGroups}
+                onChange={(event) => setIncludeArchivedGroups(event.target.checked)}
+              />
+              Show archived
+            </label>
+          }
+        >
+          <p className="work-muted">
+            Skills a group added for itself. Share one to offer it to every group; its tasks and people stay linked.
+          </p>
+          {loadingGroups && !groupData ? (
+            <SkeletonRows count={3} />
+          ) : groupSkills.length === 0 ? (
+            <EmptyState title="None yet">Skills groups make for themselves show up here.</EmptyState>
+          ) : (
+            <ul className="member-list">
+              {groupSkills.map((skill) => {
+                const archived = skill.status === "archived";
+                return (
+                  <li key={skill._id} className={archived ? "skill-row is-archived" : "skill-row"}>
+                    <span className="member-main">
+                      <span className="member-name">
+                        {skill.name}
+                        {archived ? <span className="pill pill-muted">Archived</span> : null}
+                      </span>
+                      <span className="member-sub">
+                        {skill.group?.name ?? "A group"}
+                        {skill.parentId ? ` · under ${parentNameById.get(skill.parentId) ?? "another skill"}` : ""} ·{" "}
+                        {usage(skill)}
+                      </span>
+                    </span>
+                    {!archived ? (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        disabled={promoting}
+                        onClick={() =>
+                          void promoteSkill({ variables: { skillId: skill._id } })
+                            .then(() => {
+                              toast({ message: `"${skill.name}" is now shared with every group.` });
+                              return refresh();
+                            })
+                            .catch(fail)
+                        }
+                      >
+                        Share
+                      </button>
                     ) : null}
-                  </TableCell>
-                  <TableCell>
-                    {skill.parentId
-                      ? parentNameById.get(skill.parentId) ?? "—"
-                      : "—"}
-                  </TableCell>
-                  <TableCell>{skill.status}</TableCell>
-                  <TableCell>{skill.taskCount ?? 0}</TableCell>
-                  <TableCell>{skill.userCount ?? 0}</TableCell>
-                  <TableCell>
-                    {skill.status !== "archived" ? (
-                      <Button
-                        size="mini"
-                        type="button"
-                        onClick={() => {
-                          void archiveSkill({
-                            variables: { skillId: skill._id },
-                          }).then(() => refresh());
-                        }}
-                      >
-                        Archive
-                      </Button>
-                    ) : (
-                      <Button
-                        size="mini"
-                        type="button"
-                        onClick={() => {
-                          void updateSkill({
-                            variables: {
-                              skillId: skill._id,
-                              skill: { status: "approved" },
-                            },
-                          }).then(() => refresh());
-                        }}
-                      >
-                        Restore
-                      </Button>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </Segment>
-    </>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Panel>
+
+        <Panel title="Merge duplicates">
+          <p className="work-muted">
+            Same skill under different names? Pick the shared one to keep, then the ones to fold into it. Their tasks
+            and people move across.
+          </p>
+          <div className="merge-steps">
+            <div className="field-block">
+              <span className="field-label">1. Keep</span>
+              <select
+                className="text-input"
+                aria-label="Skill to keep"
+                value={mergeTargetId}
+                onChange={(event) => {
+                  const id = event.target.value;
+                  setMergeTargetId(id);
+                  setMergeSourceIds((current) => current.filter((sourceId) => sourceId !== id));
+                }}
+              >
+                <option value="">Choose a shared skill…</option>
+                {keepOptions.map((option) => (
+                  <option key={option.key} value={option.value}>
+                    {option.text}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="field-block">
+              <span className="field-label">2. Fold in</span>
+              <SearchMultiSelect
+                className="merge-sources"
+                placeholder={mergeTargetId ? "Search skills to merge…" : "Choose the one to keep first"}
+                aria-label="Skills to merge"
+                options={sourceOptions}
+                value={mergeSourceIds}
+                disabled={!mergeTargetId}
+                onChange={(ids) => setMergeSourceIds(ids.filter((id) => id !== mergeTargetId))}
+              />
+            </div>
+            {canMerge && mergeTarget ? (
+              <p className="merge-summary">
+                <Icon name="info circle" />
+                {mergeSources.length} skill{mergeSources.length === 1 ? "" : "s"} will become{" "}
+                <b>{mergeTarget.name}</b>. {mergeSourceTaskCount} task{mergeSourceTaskCount === 1 ? "" : "s"} and{" "}
+                {mergeSourceUserCount} {mergeSourceUserCount === 1 ? "person" : "people"} move across.
+              </p>
+            ) : null}
+            <div className="report-actions">
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                disabled={!canMerge || merging}
+                onClick={() => setConfirmMerge(true)}
+              >
+                {merging ? "Merging…" : "Merge"}
+              </button>
+            </div>
+          </div>
+        </Panel>
+      </div>
+
+      <ConfirmDialog
+        open={confirmMerge}
+        header="Merge these skills?"
+        message={
+          mergeTarget
+            ? `${mergeSources.map((skill) => skill.name).join(", ")} will be folded into ${mergeTarget.name}. This can't be undone.`
+            : ""
+        }
+        onCancel={() => setConfirmMerge(false)}
+        onConfirm={() => {
+          setConfirmMerge(false);
+          if (!canMerge || !mergeTarget) {
+            return;
+          }
+          void mergeSkills({
+            variables: { targetId: mergeTarget._id, sourceIds: mergeSources.map((skill) => skill._id) },
+          })
+            .then(() => {
+              toast({ message: `Merged into "${mergeTarget.name}".` });
+              setMergeSourceIds([]);
+              return refresh();
+            })
+            .catch(fail);
+        }}
+      />
+    </div>
   );
 }

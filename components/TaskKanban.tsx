@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState, type DragEvent } from "react";
-import { Button } from "semantic-ui-react";
+import { dueLabel } from "@/components/work/TaskCard";
+import { Avatar } from "@/components/ui/Panel";
 import type { Task } from "@/lib/client/types";
 import { buildTaskTree, filterTaskForest, type TaskTreeNode } from "@/lib/client/taskTree";
 import {
@@ -9,7 +10,6 @@ import {
   TASK_STATUSES,
   TASK_STATUS_LABELS,
   columnForStatus,
-  interpretedPriority,
   isCompleteStatus,
   isWishlistStatus,
   type TaskStatus,
@@ -87,11 +87,6 @@ function KanbanCard({
     );
   }
 
-  const listedPriority =
-    task.priority != null || isWishlistStatus(task.status)
-      ? interpretedPriority(task)
-      : null;
-
   return (
     <article
       className={nested ? "task-kanban-card is-nested" : "task-kanban-card"}
@@ -104,33 +99,49 @@ function KanbanCard({
       }}
       onDragEnd={onDragEnd}
     >
-      <button
-        type="button"
-        className="task-kanban-card-title"
-        onClick={() => onOpen(task._id)}
-      >
-        {task.name || "Untitled task"}
-      </button>
-      <div className="task-kanban-card-meta">
-        {nested ? `${TASK_STATUS_LABELS[columnForStatus(task.status)]} · ` : null}
-        {listedPriority != null ? `Priority ${listedPriority}` : null}
-        {listedPriority != null && task.duration != null ? " · " : null}
-        {formatDuration(task.duration)}
-      </div>
-      <Button.Group size="tiny">
-        <Button type="button" onClick={() => onOpen(task._id)}>
-          Open
-        </Button>
-        {isCompleteStatus(task.status) ? null : (
-          <Button
+      <div className="task-kanban-card-top">
+        {isCompleteStatus(task.status) ? (
+          <span className="task-tick is-checked" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <path d="M6 12.5l4 4 8-9" />
+            </svg>
+          </span>
+        ) : (
+          <button
             type="button"
-            positive
+            className="task-tick"
+            aria-label={`Mark "${task.name}" as done`}
             onClick={() => onStatusChange(task._id, TASK_STATUS.complete)}
           >
-            Mark as complete
-          </Button>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 12.5l4 4 8-9" />
+            </svg>
+          </button>
         )}
-      </Button.Group>
+        <button
+          type="button"
+          className="task-kanban-card-title"
+          onClick={() => onOpen(task._id)}
+        >
+          {task.name || "Untitled task"}
+        </button>
+      </div>
+      <div className="task-kanban-card-meta">
+        {nested ? <span className="pill pill-muted">{TASK_STATUS_LABELS[columnForStatus(task.status)]}</span> : null}
+        {dueLabel(task.dueDate) ? (
+          <span className={dueLabel(task.dueDate)?.urgent ? "task-due is-urgent" : "task-due"}>
+            {dueLabel(task.dueDate)?.text}
+          </span>
+        ) : null}
+        {formatDuration(task.duration) ? <span>{formatDuration(task.duration)}</span> : null}
+        {(task.responsible ?? []).length ? (
+          <span className="avatar-stack">
+            {(task.responsible ?? []).slice(0, 3).map((person) => (
+              <Avatar key={person._id} name={person.displayName ?? "?"} size="sm" />
+            ))}
+          </span>
+        ) : null}
+      </div>
       {task.children.length > 0 ? (
         <div className="task-kanban-subtasks">
           {task.children.map((child) => (
