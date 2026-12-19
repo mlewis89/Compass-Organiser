@@ -3,8 +3,10 @@
 import { useMutation, useQuery } from "@apollo/client";
 import { useEffect, useState, type DragEvent, type ReactNode } from "react";
 import { Icon } from "semantic-ui-react";
-import { QUERY_UNIT_BUCKETS, QUERY_UNASSIGNED_TASKS } from "@/lib/client/queries";
-import { SET_TASK_STATUS, SET_TASK_UNITS } from "@/lib/client/mutations";
+import { QUERY_ME_TIME, QUERY_MY_WORK, QUERY_UNIT_BUCKETS, QUERY_UNASSIGNED_TASKS } from "@/lib/client/queries";
+import { ASSIGN_USER_TASK, SET_TASK_STATUS, SET_TASK_UNITS } from "@/lib/client/mutations";
+import ConfirmDialog from "@/components/ConfirmDialog";
+import { useToast } from "@/components/work/Toast";
 import type { Task, UnitBucket } from "@/lib/client/types";
 import { usePermissions } from "@/lib/client/usePermissions";
 import TaskKanban from "@/components/TaskKanban";
@@ -168,6 +170,16 @@ export default function AllTasks() {
   }>(QUERY_UNASSIGNED_TASKS, { skip: !canViewAll });
   const [setTaskStatus] = useMutation(SET_TASK_STATUS);
   const [setTaskUnits] = useMutation(SET_TASK_UNITS);
+  const [assignUserTask] = useMutation(ASSIGN_USER_TASK, {
+    refetchQueries: ["MyWork", "MyCapacity", "OpenTasksAllGroups", "UnitBuckets", "UnassignedTasks"],
+  });
+  const { data: meData } = useQuery<{ me: { _id: string } }>(QUERY_ME_TIME);
+  // Same variables as My tasks, so this reuses its cached result.
+  const { data: myWorkData } = useQuery<{ myTasks: Task[] }>(QUERY_MY_WORK, {
+    variables: { includeCompleted: false },
+  });
+  const toast = useToast();
+  const [pickUpTask, setPickUpTask] = useState<Task | null>(null);
   const [activeTask, setActiveTask] = useState<string | null>(null);
   const [parentTask, setParentTask] = useState<Task | null>(null);
   const [showTaskModal, setShowTaskModal] = useState(false);
@@ -273,6 +285,38 @@ export default function AllTasks() {
     void setTaskStatus({ variables: { taskId, status } }).then(() => refresh());
   };
 
+  // Ticking someone else's task asks you to pick it up instead, so the work
+  // is credited to whoever actually does it. Leaders can still close anything.
+  const canCloseAnyTask = Boolean(permissions.canManageTasks || permissions.isPlatformAdmin);
+  const completeTask = (taskId: string) => {
+    const task = findTaskInBuckets(taskId, buckets, unassigned);
+    const me = meData?.me?._id;
+    const isMine =
+      Boolean(me && task?.responsible?.some((person) => person._id === me)) ||
+      Boolean(myWorkData?.myTasks?.some((mine) => mine._id === taskId));
+    if (task && !isMine && !canCloseAnyTask) {
+      setPickUpTask(task);
+      return;
+    }
+    changeTaskStatus(taskId, TASK_STATUS.complete);
+  };
+  const handleStatusChange = (taskId: string, status: string) =>
+    status === TASK_STATUS.complete ? completeTask(taskId) : changeTaskStatus(taskId, status);
+
+  const confirmPickUp = () => {
+    const task = pickUpTask;
+    setPickUpTask(null);
+    if (!task) {
+      return;
+    }
+    assignUserTask({ variables: { taskId: task._id } })
+      .then(() => {
+        refresh();
+        toast({ message: `"${task.name}" is yours. Tick it again when it's done.` });
+      })
+      .catch(() => toast({ message: "Couldn't pick that task up. Try again." }));
+  };
+
   const clearDrag = () => {
     setDragTaskId(null);
     setDropBucketId(null);
@@ -330,7 +374,7 @@ export default function AllTasks() {
         hideWishlist={hideWishlist}
         hideCompleted={hideCompleted}
         onOpen={openTask}
-        onStatusChange={changeTaskStatus}
+        onStatusChange={handleStatusChange}
         onMoveToBucket={
           canMoveBuckets
             ? (taskId, status) => moveTaskToBucket(taskId, unitId, status)
@@ -345,7 +389,7 @@ export default function AllTasks() {
         hideWishlist={hideWishlist}
         hideCompleted={hideCompleted}
         onOpen={openTask}
-        onComplete={(taskId) => changeTaskStatus(taskId, TASK_STATUS.complete)}
+        onComplete={completeTask}
         onAddSubtask={permissions.canManageTasks ? openSubtask : undefined}
         dropHint={isDragging}
         canDrag={canMoveBuckets}
@@ -490,6 +534,17 @@ export default function AllTasks() {
           onSaved={refresh}
         />
       ) : null}
+
+      <ConfirmDialog
+        open={pickUpTask != null}
+        header="Pick up this task?"
+        message={`"${pickUpTask?.name ?? ""}" isn't assigned to you yet. Pick it up so it's yours, then tick it when it's done.`}
+        confirmText="Pick up"
+        cancelText="Not now"
+        negative={false}
+        onConfirm={confirmPickUp}
+        onCancel={() => setPickUpTask(null)}
+      />
     </>
   );
 }

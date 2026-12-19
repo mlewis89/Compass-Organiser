@@ -3280,10 +3280,12 @@ export const resolvers = {
           .set({ status: TASK_STATUS.toDo, updatedAt: new Date() })
           .where(eq(tasks.id, existingTask.id));
       }
-      await db
-        .insert(userTasks)
-        .values({ userId: targetId, taskId })
-        .onConflictDoNothing();
+      // Picking up names you on the task too, so lists show who's on it
+      // (hand-back already clears both).
+      await Promise.all([
+        db.insert(userTasks).values({ userId: targetId, taskId }).onConflictDoNothing(),
+        db.insert(taskResponsible).values({ userId: targetId, taskId }).onConflictDoNothing(),
+      ]);
       const [row] = await db.select().from(users).where(eq(users.id, targetId));
       return row ? mapUser(row) : null;
     },

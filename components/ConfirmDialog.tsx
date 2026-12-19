@@ -30,7 +30,7 @@ export default function ConfirmDialog({
         <p>{message}</p>
       </ModalContent>
       <ModalActions>
-        <Button icon="check" content={confirmText} negative={negative} onClick={onConfirm} />
+        <Button icon="check" content={confirmText} negative={negative} primary={!negative} onClick={onConfirm} />
         <Button content={cancelText} onClick={onCancel} />
       </ModalActions>
     </Modal>
