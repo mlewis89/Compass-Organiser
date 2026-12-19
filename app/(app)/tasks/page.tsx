@@ -3,6 +3,7 @@
 import MyTasks from "@/components/MyTasks";
 import UpForGrabs from "@/components/UpForGrabs";
 import TimeSlider from "@/components/TimeSlider";
+import RecentlyDone from "@/components/RecentlyDone";
 import MySkills from "@/components/MySkills";
 import AllTasks from "@/components/AllTasks";
 import RequireGroupModule from "@/components/RequireGroupModule";
@@ -25,6 +26,7 @@ export default function TasksPage() {
           <aside className="dash-side">
             <TimeSlider />
             <MySkills />
+            <RecentlyDone />
           </aside>
         </div>
         <AllTasks />

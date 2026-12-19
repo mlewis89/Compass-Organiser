@@ -4577,3 +4577,77 @@ html body .prop-value .prop-select.ui.active.dropdown {
     padding: 0.6rem 0;
   }
 }
+
+/* Recently done */
+
+.count-badge.count-badge-muted {
+  margin-left: 0.4rem;
+  background: #eef0f5;
+  color: var(--muted);
+}
+
+.done-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.done-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  width: 100%;
+  padding: 0.55rem 0.25rem;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.done-list li:last-child .done-row {
+  border-bottom: 0;
+}
+
+.done-row:hover .done-name {
+  color: var(--brand);
+}
+
+.done-tick {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-top: 0.1rem;
+  border-radius: 50%;
+  background: #1f8a4c;
+  color: #fff;
+  font-size: 0.7rem;
+}
+
+.done-tick > .icon {
+  margin: 0;
+}
+
+.done-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.done-name {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: #c3c9d6;
+  overflow-wrap: anywhere;
+}
+
+.done-meta {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
