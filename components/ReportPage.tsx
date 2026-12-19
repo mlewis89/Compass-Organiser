@@ -49,7 +49,8 @@ export default function ReportPage({ slug, groupName }: Props) {
     });
     if (response.ok) {
       await apollo.resetStore().catch(() => undefined);
-      router.push("/tasks");
+      // Show just this organisation's tasks; the dashboard filter can widen it.
+      router.push(`/dashboard?group=${encodeURIComponent(slug)}`);
     } else {
       setOpening(false);
     }
@@ -150,7 +151,7 @@ export default function ReportPage({ slug, groupName }: Props) {
               Report something else
             </button>
             {result.status === "created" ? (
-              <Link href="/dashboard" className="btn btn-primary">
+              <Link href={`/dashboard?group=${encodeURIComponent(slug)}`} className="btn btn-primary">
                 Go to my tasks
               </Link>
             ) : null}

@@ -13,13 +13,19 @@ import { useToast } from "@/components/work/Toast";
 const REFETCH = ["MyWork", "OpenTasksAllGroups", "SuggestedTasks", "UnitBuckets", "UnassignedTasks"];
 
 /** Open, unclaimed tasks that suit you, from every group you belong to. */
-export default function UpForGrabs({ limit = 6 }: { limit?: number }) {
+export default function UpForGrabs({
+  limit = 6,
+  groupSlug = null,
+}: {
+  limit?: number;
+  groupSlug?: string | null;
+}) {
   const toast = useToast();
   const [pickingId, setPickingId] = useState<string | null>(null);
   const [activeTask, setActiveTask] = useState<string | null>(null);
   const { data, loading } = useQuery<{ openTasksAllGroups: Task[] }>(
     QUERY_OPEN_TASKS_ALL_GROUPS,
-    { variables: { limit } },
+    { variables: { limit, groupSlug } },
   );
   const [assign] = useMutation(ASSIGN_USER_TASK, {
     refetchQueries: REFETCH,

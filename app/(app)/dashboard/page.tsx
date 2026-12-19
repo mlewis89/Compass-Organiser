@@ -1,5 +1,6 @@
 "use client";
 
+import { Suspense } from "react";
 import { useUser } from "@clerk/nextjs";
 import BoardPostList from "@/components/BoardPostList";
 import EventList from "@/components/EventList";
@@ -9,6 +10,8 @@ import UpForGrabs from "@/components/UpForGrabs";
 import UnitBucketStats from "@/components/UnitBucketStats";
 import PendingReports from "@/components/PendingReports";
 import Contributions from "@/components/Contributions";
+import GroupFilter from "@/components/work/GroupFilter";
+import { useGroupFilter } from "@/lib/client/useGroupFilter";
 import { useGroupModules } from "@/lib/client/useGroupModules";
 import { usePermissions } from "@/lib/client/usePermissions";
 
@@ -24,8 +27,24 @@ function greeting() {
 }
 
 export default function DashboardPage() {
+  // useSearchParams (inside useGroupFilter) needs a Suspense boundary.
+  return (
+    <Suspense fallback={null}>
+      <Dashboard />
+    </Suspense>
+  );
+}
+
+function Dashboard() {
   const { user } = useUser();
   const { enabledModules, activeGroup, loading } = useGroupModules();
+  const filter = useGroupFilter();
+  const multiGroup = filter.groups.length > 1;
+  const subtitle = filter.selectedGroup
+    ? filter.selectedGroup.name
+    : multiGroup
+      ? "All your groups"
+      : activeGroup?.name ?? null;
   const { permissions } = usePermissions();
 
   const showTasks = enabledModules.tasks;
@@ -38,8 +57,12 @@ export default function DashboardPage() {
           {greeting()}
           {user?.firstName ? `, ${user.firstName}` : ""}
         </h1>
-        {activeGroup ? <p>{activeGroup.name}</p> : null}
+        {subtitle ? <p>{subtitle}</p> : null}
       </header>
+
+      {showTasks ? (
+        <GroupFilter groups={filter.groups} selected={filter.selected} onSelect={filter.select} />
+      ) : null}
 
       {!loading && !showTasks && !showSide ? (
         <p className="work-muted">
@@ -52,9 +75,9 @@ export default function DashboardPage() {
         <div className="dash-main">
           {showTasks ? (
             <>
-              <MyTasks />
+              <MyTasks groupSlug={filter.selected} />
               {permissions.canReviewReports ? <PendingReports compact /> : null}
-              <UpForGrabs />
+              <UpForGrabs groupSlug={filter.selected} />
               {permissions.canManageTasks ? <Contributions /> : null}
             </>
           ) : null}

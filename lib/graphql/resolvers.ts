@@ -1675,19 +1675,24 @@ const extraQueries = {
   },
   openTasksAllGroups: async (
     _parent: unknown,
-    { limit }: { limit?: number | null },
+    { limit, groupSlug }: { limit?: number | null; groupSlug?: string | null },
     context: GraphQLContext,
   ) => {
     const user = requireUser(context.user);
     const cap = Math.min(Math.max(limit ?? 10, 1), 50);
     const db = getDb();
-    const [groupIds, owned] = await Promise.all([
+    const [memberGroupIds, owned, onlyGroup] = await Promise.all([
       taskGroupIdsForUser(user._id),
       db
         .select({ skillId: userSkills.skillId })
         .from(userSkills)
         .where(eq(userSkills.userId, user._id)),
+      groupSlug ? findGroupBySlug(groupSlug) : Promise.resolve(null),
     ]);
+    // Optional filter to one organisation; only groups the user can work in.
+    const groupIds = groupSlug
+      ? memberGroupIds.filter((id) => id === onlyGroup?.id)
+      : memberGroupIds;
     const skillIds = owned.map((row) => row.skillId);
     const perGroup = await Promise.all(
       groupIds.map((groupId) =>

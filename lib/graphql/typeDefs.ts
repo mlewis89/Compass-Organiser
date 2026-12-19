@@ -439,7 +439,7 @@ export const typeDefs = `#graphql
     adminGroupMembers(groupId: ID!): [User]
     myTasks(includeCompleted: Boolean): [Task!]!
     myTaskStats: MyTaskStats!
-    openTasksAllGroups(limit: Int): [Task!]!
+    openTasksAllGroups(limit: Int, groupSlug: String): [Task!]!
     contributions(days: Int): [Contribution!]!
     reportPage(slug: String!): ReportPage
     pendingReports: [Report!]!

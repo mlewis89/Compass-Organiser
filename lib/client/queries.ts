@@ -570,8 +570,8 @@ export const QUERY_MY_WORK = gql`
 `;
 
 export const QUERY_OPEN_TASKS_ALL_GROUPS = gql`
-  query OpenTasksAllGroups($limit: Int) {
-    openTasksAllGroups(limit: $limit) {
+  query OpenTasksAllGroups($limit: Int, $groupSlug: String) {
+    openTasksAllGroups(limit: $limit, groupSlug: $groupSlug) {
       ${MY_WORK_TASK_FIELDS}
     }
   }

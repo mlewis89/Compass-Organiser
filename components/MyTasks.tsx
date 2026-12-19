@@ -39,7 +39,8 @@ function praise(count: number) {
   return `Legend! ${count} tasks done this week.`;
 }
 
-export default function MyTasks() {
+/** groupSlug narrows the list to one organisation; null/undefined shows all. */
+export default function MyTasks({ groupSlug = null }: { groupSlug?: string | null }) {
   const [state, dispatch] = useCompassContext();
   const toast = useToast();
   const { permissions } = usePermissions();
@@ -64,7 +65,13 @@ export default function MyTasks() {
   }, [state.reRenderMyTasks, refetch, dispatch]);
 
   const stats = data?.myTaskStats;
-  const all = useMemo(() => (data?.myTasks ?? []).filter((task) => !task.isStub), [data]);
+  const all = useMemo(
+    () =>
+      (data?.myTasks ?? []).filter(
+        (task) => !task.isStub && (!groupSlug || task.group?.slug === groupSlug),
+      ),
+    [data, groupSlug],
+  );
   const open = useMemo(
     () => all.filter((task) => !isCompleteStatus(task.status)).sort(sortOpen),
     [all],

@@ -18,6 +18,11 @@ Public group pages live at `/groups/{slug}` (sample: `/groups/default`). Signed-
   "Up for grabs" (skill-matched open tasks across your groups), weekly stats,
   and a "Who's pitching in" panel for leaders. Completed tasks are hidden
   unless you tick "Show completed".
+- **Group filter:** people in more than one group get "All groups / Group A /
+  Group B" chips on the dashboard (`/dashboard?group=slug`, remembered for the
+  session). Picking a group also makes it the active group, so notices and
+  events match. Scanning a group's QR code opens the dashboard filtered to
+  that group.
 - **Over-capacity flag:** My tasks shows a banner when your open assigned
   tasks exceed your availability (set on `/tasks#availability`).
 - **QR code for the hall** (`/settings/qr`, leaders): printable poster, PNG
