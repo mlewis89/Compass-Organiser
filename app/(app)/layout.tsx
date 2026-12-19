@@ -7,8 +7,10 @@ export default function AppSectionLayout({
   children: React.ReactNode;
 }) {
   return (
-    <AuthGuard>
-      <RequireActiveGroup>{children}</RequireActiveGroup>
-    </AuthGuard>
+    <div className="app-container">
+      <AuthGuard>
+        <RequireActiveGroup>{children}</RequireActiveGroup>
+      </AuthGuard>
+    </div>
   );
 }

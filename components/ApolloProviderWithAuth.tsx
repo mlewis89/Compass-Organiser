@@ -8,11 +8,13 @@ import {
 } from "@apollo/client";
 import { setContext } from "@apollo/client/link/context";
 import { useAuth } from "@clerk/nextjs";
-import { type ReactNode, useMemo } from "react";
+import { type ReactNode, useRef } from "react";
 
-function createApolloClient(getToken: () => Promise<string | null>) {
+type GetToken = () => Promise<string | null>;
+
+function createApolloClient(getToken: { current: GetToken | null }) {
   const authLink = setContext(async (_, { headers }) => {
-    const token = await getToken();
+    const token = getToken.current ? await getToken.current().catch(() => null) : null;
     return {
       headers: {
         ...headers,
@@ -30,27 +32,34 @@ function createApolloClient(getToken: () => Promise<string | null>) {
     link: authLink.concat(httpLink),
     cache: new InMemoryCache(),
     defaultOptions: {
-      watchQuery: { errorPolicy: "all" },
+      // Show cached data straight away on revisits, then refresh in the background.
+      watchQuery: {
+        errorPolicy: "all",
+        fetchPolicy: "cache-and-network",
+        nextFetchPolicy: "cache-first",
+      },
       query: { errorPolicy: "all" },
     },
   });
 }
 
+/**
+ * One Apollo client for the life of the tab. It renders immediately (no
+ * blocking "Loading…" while Clerk boots), so public pages paint on the first
+ * byte; signed-in queries skip until Clerk is ready.
+ */
 export default function ApolloProviderWithAuth({
   children,
 }: {
   children: ReactNode;
 }) {
-  const { getToken, isLoaded } = useAuth();
-  const client = useMemo(() => createApolloClient(getToken), [getToken]);
-
-  if (!isLoaded) {
-    return (
-      <div className="min-100-vh bg-primary ui container">
-        <p className="ui text">Loading…</p>
-      </div>
-    );
+  const { getToken } = useAuth();
+  const tokenRef = useRef<GetToken | null>(null);
+  tokenRef.current = getToken;
+  const clientRef = useRef<ApolloClient<unknown> | null>(null);
+  if (!clientRef.current) {
+    clientRef.current = createApolloClient(tokenRef);
   }
 
-  return <ApolloProvider client={client}>{children}</ApolloProvider>;
+  return <ApolloProvider client={clientRef.current}>{children}</ApolloProvider>;
 }

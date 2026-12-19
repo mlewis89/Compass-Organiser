@@ -4,7 +4,7 @@ import { SignIn } from "@clerk/nextjs";
 
 export default function ClerkSignIn() {
   return (
-    <div className="clerk-auth-panel ui padded segment">
+    <div className="app-container auth-container"><div className="clerk-auth-panel">
       <SignIn
         routing="path"
         path="/sign-in"
@@ -12,6 +12,6 @@ export default function ClerkSignIn() {
         forceRedirectUrl="/dashboard"
         signUpForceRedirectUrl="/dashboard"
       />
-    </div>
+    </div></div>
   );
 }

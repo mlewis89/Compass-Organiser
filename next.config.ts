@@ -21,6 +21,10 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  experimental: {
+    // Tree-shake the big UI/GraphQL barrels so each page ships less JS.
+    optimizePackageImports: ["semantic-ui-react", "@apollo/client"],
+  },
   transpilePackages: ["semantic-ui-react", "semantic-ui-css"],
   async headers() {
     return [
@@ -28,9 +32,25 @@ const nextConfig: NextConfig = {
         source: "/:path*",
         headers: securityHeaders,
       },
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Service-Worker-Allowed", value: "/" },
+        ],
+      },
+      {
+        source: "/icons/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=604800" }],
+      },
     ];
   },
   webpack: (config, { isServer, webpack }) => {
+    config.module.rules.push({
+      test: /semantic-ui-css[\\/]semantic\.min\.css$/,
+      enforce: "pre",
+      use: [{ loader: path.join(process.cwd(), "lib/build/strip-css-import-loader.js") }],
+    });
     if (!isServer) {
       config.resolve.alias = {
         ...config.resolve.alias,
