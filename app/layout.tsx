@@ -44,7 +44,13 @@ export default function RootLayout({
   return (
     <html lang="en-AU">
       <body>
-        <ClerkProvider afterSignOutUrl="/">
+        <ClerkProvider
+          afterSignOutUrl="/"
+          signInUrl="/sign-in"
+          signUpUrl="/sign-up"
+          signInFallbackRedirectUrl="/dashboard"
+          signUpFallbackRedirectUrl="/dashboard"
+        >
           <Providers>{children}</Providers>
         </ClerkProvider>
       </body>

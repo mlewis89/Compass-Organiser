@@ -12,19 +12,27 @@ const isProtectedRoute = createRouteMatcher([
   "/feedback(.*)",
 ]);
 
-export default clerkMiddleware(async (auth, req) => {
-  // Signed-in people skip the marketing page and land on their tasks.
-  if (req.nextUrl.pathname === "/") {
-    const { userId } = await auth();
-    if (userId) {
-      return NextResponse.redirect(new URL("/dashboard", req.url));
+export default clerkMiddleware(
+  async (auth, req) => {
+    // Signed-in people skip the marketing page and land on their tasks.
+    if (req.nextUrl.pathname === "/") {
+      const { userId } = await auth();
+      if (userId) {
+        return NextResponse.redirect(new URL("/dashboard", req.url));
+      }
+      return;
     }
-    return;
-  }
-  if (isProtectedRoute(req)) {
-    await auth.protect();
-  }
-});
+    if (isProtectedRoute(req)) {
+      await auth.protect();
+    }
+  },
+  {
+    // Relative, so sign-in stays on this deployment (preview or production)
+    // even if the NEXT_PUBLIC_CLERK_SIGN_IN_URL env var is an absolute URL.
+    signInUrl: "/sign-in",
+    signUpUrl: "/sign-up",
+  },
+);
 
 export const config = {
   matcher: [

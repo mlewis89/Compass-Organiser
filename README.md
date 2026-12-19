@@ -8,11 +8,11 @@ Public group pages live at `/groups/{slug}` (sample: `/groups/default`). Signed-
 
 ## Features added for group roll-out
 
-> **Database change:** run `npm run db:push` once against each Neon database
-> before deploying this version. It adds `groups.public_reports_enabled`,
+> **Database changes apply themselves** on deploy (see [Database migrations](#database-migrations)).
+> This version adds `groups.public_reports_enabled`,
 > `groups.require_member_report_approval`, `tasks.completed_at`,
 > `tasks.completed_by_user_id`, `tasks.origin`, the `reports` and
-> `app_feedback` tables, and several indexes.
+> `app_feedback` tables, and several indexes (`db/migrations/0001_roll_out.sql`).
 
 - **Dashboard** (`/dashboard`): My tasks across every group you belong to,
   "Up for grabs" (skill-matched open tasks across your groups), weekly stats,
@@ -66,10 +66,10 @@ vercel env add DEFAULT_GROUP_SLUG development preview production
 Use a long random value for `JWT_SECRET`, `7d` for `JWT_EXPIRY`, and `default` for `DEFAULT_GROUP_SLUG`. Clerk keys come from the Marketplace install.
 
 6. Pull env: `vercel env pull .env.local --yes`
-7. Push schema and seed (never run seed as a Vercel build hook):
+7. Create the tables and seed (never run seed as a Vercel build hook):
 
 ```bash
-npm run db:push
+npm run db:migrate
 npm run db:seed
 ```
 
@@ -99,8 +99,40 @@ Preview deployments currently share the same Neon database as development unless
 
 - `npm run dev` — Next.js dev server
 - `npm run build` / `npm run typecheck`
-- `npm run db:push` — apply Drizzle schema (`dotenv-cli` loads `.env.local`)
+- `npm run db:generate` — write a migration after changing `db/schema.ts` (commit it)
+- `npm run db:migrate` — apply pending migrations to the database in `.env.local`
+- `npm run db:push` — push the schema directly, bypassing migrations (only for fixing drift by hand)
 - `npm run db:seed` — seed the default group (CLI only)
+
+## Database migrations
+
+Schema changes ship as SQL files in `db/migrations` and are applied by
+`scripts/migrate.ts`, which `npm run build` runs before `next build` on Vercel.
+
+1. Change `db/schema.ts`.
+2. Run `npm run db:generate` and commit the new file in `db/migrations`.
+3. Push. The deploy applies it.
+
+Rules the build follows:
+
+- **Preview and production share one database** (the Neon integration gives
+  both the same `DATABASE_URL`). So a preview build only applies migrations
+  that *add* things: tables, columns, indexes, constraints. If a pending
+  migration drops, renames or changes anything, the preview build fails with
+  a list of the statements, and the production build applies it after merge.
+  Keep destructive changes in their own PR, merged after the code that stops
+  using the old column has shipped.
+- Each migration is recorded as soon as it succeeds, and "already exists"
+  errors are ignored, so re-runs and two builds at once are safe.
+- Any other failure fails the build, so code never goes live without the
+  columns it needs.
+- The first run on the existing database (made with `db:push`) marks
+  `0000_baseline.sql` as applied rather than running it.
+- Set `SKIP_DB_MIGRATE=1` in Vercel to switch it off.
+
+`drizzle-kit push` and its `pushSchema` API aren't used in the build:
+`push` can't safely run unattended, and `pushSchema` (0.31.x) drops query
+parameters when it reads composite primary keys, so it fails on this schema.
 
 ## Auth (Clerk + Neon)
 
@@ -148,7 +180,14 @@ can invite someone by email and (optionally) pre-assign roles:
 Clerk sends the invitation email itself — there's no separate transactional
 email provider configured in this app.
 
-Clerk production instances cannot use a `*.vercel.app` hostname. This Hobby deploy uses the Clerk development instance and redirects `/sign-in` and `/sign-up` to the `*.accounts.dev` Account Portal. Remove any `compass-organiser.vercel.app` production domain from the Clerk dashboard if sign-in tries to use `accounts.compass-organiser.vercel.app`. A custom domain you own is required before switching to live keys.
+Sign-in always stays on the deployment you're using (preview or production).
+The middleware, `ClerkProvider` and the sign-in/up pages use relative URLs
+(`/sign-in`, `/sign-up`, `/dashboard`), which override any absolute
+`NEXT_PUBLIC_CLERK_*` URL set in Vercel. A `redirect_url` is only followed if it
+points at the same host, so a QR scan that asks you to sign in returns you to
+that group's page.
+
+Clerk production instances cannot use a `*.vercel.app` hostname. This Hobby deploy uses the Clerk development instance, with sign-in on the app's own `/sign-in` and `/sign-up` pages (not the `*.accounts.dev` Account Portal). Remove any `compass-organiser.vercel.app` production domain from the Clerk dashboard if sign-in tries to use `accounts.compass-organiser.vercel.app`. A custom domain you own is required before switching to live keys.
 
 ## Hobby notes
 
