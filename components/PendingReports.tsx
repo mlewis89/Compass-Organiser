@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useMutation, useQuery } from "@apollo/client";
 import { useState } from "react";
-import { QUERY_PENDING_REPORTS, QUERY_UNITS } from "@/lib/client/queries";
-import { APPROVE_REPORT, REJECT_REPORT } from "@/lib/client/mutations";
-import type { PendingReport, UnitSummary } from "@/lib/client/types";
+import { QUERY_PENDING_REPORTS } from "@/lib/client/queries";
+import { REJECT_REPORT } from "@/lib/client/mutations";
+import type { PendingReport } from "@/lib/client/types";
+import ApproveReportSheet from "@/components/ApproveReportSheet";
 import { useToast } from "@/components/work/Toast";
 
 const REFETCH = ["PendingReports", "UnitBuckets", "UnassignedTasks", "OpenTasksAllGroups", "MyWork", "MyCapacity"];
@@ -15,23 +16,9 @@ export default function PendingReports({ compact = false }: { compact?: boolean 
   const toast = useToast();
   const [busyId, setBusyId] = useState<string | null>(null);
   const { data, error } = useQuery<{ pendingReports: PendingReport[] }>(QUERY_PENDING_REPORTS);
-  const [approve] = useMutation(APPROVE_REPORT, { refetchQueries: REFETCH });
+  const [approving, setApproving] = useState<PendingReport | null>(null);
   const [reject] = useMutation(REJECT_REPORT, { refetchQueries: REFETCH });
   const reports = data?.pendingReports ?? [];
-  const { data: unitsData } = useQuery<{ units: UnitSummary[] }>(QUERY_UNITS, {
-    skip: reports.length === 0,
-  });
-  const units = unitsData?.units ?? [];
-  // Units picked per report before it's added as a task. Optional.
-  const [unitPicks, setUnitPicks] = useState<Record<string, string[]>>({});
-  const toggleUnit = (reportId: string, unitId: string) =>
-    setUnitPicks((current) => {
-      const picked = current[reportId] ?? [];
-      return {
-        ...current,
-        [reportId]: picked.includes(unitId) ? picked.filter((id) => id !== unitId) : [...picked, unitId],
-      };
-    });
 
   if (error && !data) {
     return null;
@@ -40,28 +27,14 @@ export default function PendingReports({ compact = false }: { compact?: boolean 
     return null;
   }
 
-  const act = (report: PendingReport, approveIt: boolean) => {
+  const dismiss = (report: PendingReport) => {
     setBusyId(report._id);
-    const unitIds = unitPicks[report._id] ?? [];
-    void (approveIt
-      ? approve({ variables: { reportId: report._id, unitIds } })
-      : reject({ variables: { reportId: report._id } }))
+    void reject({ variables: { reportId: report._id } })
       .then((result) => {
         if (result.errors?.length) {
           throw result.errors[0];
         }
-        toast({
-          message: approveIt
-            ? `Added "${report.title}" to ${
-                unitIds.length
-                  ? units
-                      .filter((unit) => unitIds.includes(unit._id))
-                      .map((unit) => unit.name)
-                      .join(" and ")
-                  : "the task list"
-              }.`
-            : `Dismissed "${report.title}".`,
-        });
+        toast({ message: `Dismissed "${report.title}".` });
       })
       .catch(() => toast({ message: "Couldn't update that report. Try again." }))
       .finally(() => setBusyId(null));
@@ -107,36 +80,12 @@ export default function PendingReports({ compact = false }: { compact?: boolean 
                   .filter(Boolean)
                   .join(" · ")}
               </p>
-              {units.length ? (
-                <div className="report-units">
-                  <span className="field-label" id={`units-${report._id}`}>
-                    Unit <span className="work-muted">optional</span>
-                  </span>
-                  <div className="choice-chips" role="group" aria-labelledby={`units-${report._id}`}>
-                    {units.map((unit) => {
-                      const on = (unitPicks[report._id] ?? []).includes(unit._id);
-                      return (
-                        <button
-                          key={unit._id}
-                          type="button"
-                          aria-pressed={on}
-                          className={on ? "group-chip is-on" : "group-chip"}
-                          disabled={busyId !== null}
-                          onClick={() => toggleUnit(report._id, unit._id)}
-                        >
-                          {unit.name}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ) : null}
               <div className="report-actions">
                 <button
                   type="button"
                   className="btn btn-primary btn-sm"
                   disabled={busyId !== null}
-                  onClick={() => act(report, true)}
+                  onClick={() => setApproving(report)}
                 >
                   Add as task
                 </button>
@@ -144,7 +93,7 @@ export default function PendingReports({ compact = false }: { compact?: boolean 
                   type="button"
                   className="btn btn-ghost btn-sm"
                   disabled={busyId !== null}
-                  onClick={() => act(report, false)}
+                  onClick={() => dismiss(report)}
                 >
                   Dismiss
                 </button>
@@ -153,6 +102,7 @@ export default function PendingReports({ compact = false }: { compact?: boolean 
           ))}
         </ul>
       )}
+      <ApproveReportSheet report={approving} onClose={() => setApproving(null)} />
     </section>
   );
 }

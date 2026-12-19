@@ -4427,22 +4427,6 @@ html body .ui.modal.task-sheet.sheet-wide {
   }
 }
 
-.report-units {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  margin: 0.25rem 0 0.6rem;
-}
-
-.report-units .field-label {
-  font-size: 0.8rem;
-}
-
-.report-units .group-chip {
-  padding: 0.3rem 0.75rem;
-  font-size: 0.85rem;
-}
-
 /* Group logo */
 
 .qr-head img.qr-head-logo {
@@ -4506,5 +4490,90 @@ html body .ui.modal.task-sheet.sheet-wide {
 @media (max-width: 600px) {
   .logo-setting {
     flex-direction: column;
+  }
+}
+
+/* Quick task form: a minimal property list (approve report) */
+
+.prop-notes {
+  min-height: 0;
+  border-color: transparent !important;
+  background: #f6f7fa !important;
+}
+
+.prop-list {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+}
+
+.prop-row {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3rem;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.prop-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.prop-label > .icon {
+  width: 1rem;
+  margin: 0;
+}
+
+.prop-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.prop-input {
+  padding: 0.35rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+}
+
+.prop-input:hover,
+.prop-input:focus {
+  border-color: var(--line);
+  outline: none;
+}
+
+.prop-hint {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+html body .prop-value .prop-select.ui.dropdown {
+  width: 100%;
+  min-height: 2.4rem;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+html body .prop-value .prop-select.ui.dropdown:hover,
+html body .prop-value .prop-select.ui.active.dropdown {
+  border-color: var(--line);
+}
+
+@media (max-width: 600px) {
+  .prop-row {
+    grid-template-columns: 1fr;
+    gap: 0.35rem;
+    padding: 0.6rem 0;
   }
 }

@@ -350,6 +350,48 @@ async function requireGroupUnit(
   return unit;
 }
 
+type ApproveReportInput = {
+  name?: string | null;
+  description?: string | null;
+  dueDate?: string | null;
+  duration?: number | null;
+  priority?: number | null;
+  personIds?: string[] | null;
+  unitIds?: string[] | null;
+  skillIds?: string[] | null;
+};
+
+/** Skills a group can use: approved platform skills and the group's own. */
+async function requireVisibleSkillIds(groupId: string, skillIds: string[]) {
+  if (skillIds.length === 0) {
+    return;
+  }
+  const rows = await getDb()
+    .select({ id: skills.id })
+    .from(skills)
+    .where(
+      and(
+        inArray(skills.id, skillIds),
+        eq(skills.status, "approved"),
+        or(eq(skills.scope, "platform"), eq(skills.groupId, groupId)),
+      ),
+    );
+  if (rows.length !== skillIds.length) {
+    throw new GraphQLError("One or more skills aren't available to this group");
+  }
+}
+
+async function userHasAllSkills(userId: string, skillIds: string[]) {
+  if (skillIds.length === 0) {
+    return true;
+  }
+  const rows = await getDb()
+    .select({ skillId: userSkills.skillId })
+    .from(userSkills)
+    .where(and(eq(userSkills.userId, userId), inArray(userSkills.skillId, skillIds)));
+  return new Set(rows.map((row) => row.skillId)).size === skillIds.length;
+}
+
 async function requireGroupUnitIds(groupId: string, unitIds: string[]) {
   if (unitIds.length === 0) {
     return;
@@ -1573,6 +1615,13 @@ async function createTaskFromReport(
   },
   createdByUserId: string | null,
   assigneeId: string | null,
+  overrides: {
+    name?: string | null;
+    description?: string | null;
+    dueDate?: Date | null;
+    duration?: number | null;
+    priority?: number | null;
+  } = {},
 ): Promise<TaskRow> {
   const db = getDb();
   const status =
@@ -1581,12 +1630,16 @@ async function createTaskFromReport(
     .insert(tasks)
     .values({
       groupId: report.groupId,
-      name: reportTaskName(report.kind, report.title),
-      description: reportTaskDescription(report),
+      name: overrides.name?.trim() || reportTaskName(report.kind, report.title),
+      description: reportTaskDescription(
+        overrides.description === undefined || overrides.description === null
+          ? report
+          : { ...report, description: overrides.description.trim() || null },
+      ),
       status,
-      dueDate: defaultDueDate(),
-      duration: 1,
-      priority: report.kind === "fault" ? 6 : 4,
+      dueDate: overrides.dueDate ?? defaultDueDate(),
+      duration: overrides.duration ?? 1,
+      priority: overrides.priority ?? (report.kind === "fault" ? 6 : 4),
       createdByUserId,
       origin: "report",
     })
@@ -1954,31 +2007,67 @@ const extraMutations = {
   },
   approveReport: async (
     _parent: unknown,
-    { reportId, unitIds }: { reportId: string; unitIds?: string[] | null },
+    { reportId, task }: { reportId: string; task?: ApproveReportInput | null },
     context: GraphQLContext,
   ) => {
     const user = requireUser(context.user);
     const groupId = requireGroup(context.groupId);
     await requireModule(groupId, "tasks");
     await requireRole(user, groupId, LEADER_ROLES);
-    const chosenUnitIds = [...new Set((unitIds ?? []).filter(Boolean))];
+    const chosenUnitIds = [...new Set((task?.unitIds ?? []).filter(Boolean))];
     await requireGroupUnitIds(groupId, chosenUnitIds);
+    const chosenSkillIds = [...new Set((task?.skillIds ?? []).filter(Boolean))];
+    await requireVisibleSkillIds(groupId, chosenSkillIds);
+    // When the leader names people, that's final; each must be an active member.
+    const chosenPeople =
+      task?.personIds == null ? null : [...new Set(task.personIds.filter(Boolean))];
+    if (chosenPeople) {
+      for (const personId of chosenPeople) {
+        if (!(await hasActiveMembership(personId, groupId))) {
+          throw new GraphQLError("Everyone assigned must be an active member of this group");
+        }
+      }
+    }
+    const dueDate = task?.dueDate ? toDate(task.dueDate) : null;
+    const overrides = {
+      name: task?.name ?? null,
+      description: task?.description ?? null,
+      dueDate: dueDate ?? null,
+      duration:
+        typeof task?.duration === "number" ? Math.min(Math.max(task.duration, 0), 100) : null,
+      priority:
+        typeof task?.priority === "number" ? Math.min(Math.max(Math.round(task.priority), 0), 10) : null,
+    };
     const report = await loadPendingReport(reportId, groupId);
     let assigneeId: string | null = null;
-    if (report.assignToReporter && report.reporterUserId) {
-      assigneeId = (await hasActiveMembership(report.reporterUserId, groupId))
-        ? report.reporterUserId
-        : null;
+    if (chosenPeople) {
+      assigneeId = chosenPeople[0] ?? null;
+    } else if (report.assignToReporter && report.reporterUserId) {
+      // A reporter who offered keeps the job only if they have every skill it needs;
+      // otherwise it goes to the general pool.
+      const eligible =
+        (await hasActiveMembership(report.reporterUserId, groupId)) &&
+        (await userHasAllSkills(report.reporterUserId, chosenSkillIds));
+      assigneeId = eligible ? report.reporterUserId : null;
     }
     const created = await createTaskFromReport(
       report,
       report.reporterUserId ?? user._id,
       assigneeId,
+      overrides,
     );
+    for (const personId of chosenPeople?.slice(1) ?? []) {
+      await ensureUserTaskAssignment(personId, created.id);
+    }
     if (chosenUnitIds.length) {
       await getDb()
         .insert(taskUnits)
         .values(chosenUnitIds.map((unitId) => ({ taskId: created.id, unitId })));
+    }
+    if (chosenSkillIds.length) {
+      await getDb()
+        .insert(taskSkills)
+        .values(chosenSkillIds.map((skillId) => ({ taskId: created.id, skillId })));
     }
     const [updated] = await getDb()
       .update(reports)

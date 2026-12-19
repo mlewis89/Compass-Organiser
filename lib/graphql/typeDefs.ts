@@ -282,6 +282,19 @@ export const typeDefs = `#graphql
     pageUrl: String
   }
 
+  "How the task made from an approved report should look. Anything left out keeps the default."
+  input approveReportInput {
+    name: String
+    description: String
+    dueDate: String
+    duration: Float
+    priority: Int
+    "Who does it. Leave out to use the reporter's offer; an empty list leaves it unassigned."
+    personIds: [ID!]
+    unitIds: [ID!]
+    skillIds: [ID!]
+  }
+
   input groupReportSettingsInput {
     publicReportsEnabled: Boolean
     requireMemberReportApproval: Boolean
@@ -500,7 +513,7 @@ export const typeDefs = `#graphql
     assignUserToGroup(userId: ID!, groupId: ID!, roleIds: [ID]): User
     removeUserFromGroup(userId: ID!, groupId: ID!): User
     submitReport(report: submitReportInput!): SubmitReportResult!
-    approveReport(reportId: ID!, unitIds: [ID!]): Report
+    approveReport(reportId: ID!, task: approveReportInput): Report
     rejectReport(reportId: ID!): Report
     updateGroupReportSettings(settings: groupReportSettingsInput!): Group
     submitAppFeedback(feedback: appFeedbackInput!): AppFeedback!

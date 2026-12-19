@@ -605,8 +605,8 @@ export const SUBMIT_REPORT = gql`
 `;
 
 export const APPROVE_REPORT = gql`
-  mutation ApproveReport($reportId: ID!, $unitIds: [ID!]) {
-    approveReport(reportId: $reportId, unitIds: $unitIds) {
+  mutation ApproveReport($reportId: ID!, $task: approveReportInput) {
+    approveReport(reportId: $reportId, task: $task) {
       _id
       status
     }
