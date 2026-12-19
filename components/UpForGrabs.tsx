@@ -16,9 +16,14 @@ const REFETCH = ["MyWork", "OpenTasksAllGroups", "SuggestedTasks", "UnitBuckets"
 export default function UpForGrabs({
   limit = 6,
   groupSlug = null,
+  title = "Up for grabs",
+  seeAllHref = "/tasks",
 }: {
   limit?: number;
   groupSlug?: string | null;
+  title?: string;
+  /** Hidden when null, e.g. on the Tasks page itself. */
+  seeAllHref?: string | null;
 }) {
   const toast = useToast();
   const [pickingId, setPickingId] = useState<string | null>(null);
@@ -53,10 +58,12 @@ export default function UpForGrabs({
   return (
     <section className="work-panel">
       <header className="work-panel-head">
-        <h2>Up for grabs</h2>
-        <Link href="/tasks" className="work-link">
-          See all
-        </Link>
+        <h2>{title}</h2>
+        {seeAllHref ? (
+          <Link href={seeAllHref} className="work-link">
+            See all
+          </Link>
+        ) : null}
       </header>
       {loading && !data ? (
         <div className="task-skeletons" aria-label="Loading tasks">
@@ -66,7 +73,7 @@ export default function UpForGrabs({
       ) : tasks.length === 0 ? (
         <div className="work-empty">
           <strong>All caught up.</strong>
-          <span>No open tasks match your skills right now. Add skills on the Tasks page to see more.</span>
+          <span>No open tasks match your skills right now. Add more skills to see more.</span>
         </div>
       ) : (
         <div className="task-cards">

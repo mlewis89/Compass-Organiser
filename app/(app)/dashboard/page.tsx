@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useUser } from "@clerk/nextjs";
 import BoardPostList from "@/components/BoardPostList";
 import EventList from "@/components/EventList";
@@ -37,6 +37,9 @@ export default function DashboardPage() {
 
 function Dashboard() {
   const { user } = useUser();
+  // The hour differs between the server and the phone, so greet after mount.
+  const [hello, setHello] = useState("Hello");
+  useEffect(() => setHello(greeting()), []);
   const { enabledModules, activeGroup, loading } = useGroupModules();
   const filter = useGroupFilter();
   const multiGroup = filter.groups.length > 1;
@@ -54,7 +57,7 @@ function Dashboard() {
     <div className="dash">
       <header className="dash-head">
         <h1>
-          {greeting()}
+          {hello}
           {user?.firstName ? `, ${user.firstName}` : ""}
         </h1>
         {subtitle ? <p>{subtitle}</p> : null}
@@ -84,8 +87,8 @@ function Dashboard() {
         </div>
         {showSide ? (
           <aside className="dash-side">
-            {enabledModules.events ? <EventList /> : null}
-            {enabledModules.noticeBoard ? <BoardPostList /> : null}
+            {enabledModules.events ? <EventList compact /> : null}
+            {enabledModules.noticeBoard ? <BoardPostList compact /> : null}
             {showTasks ? <UnitBucketStats /> : null}
             {enabledModules.memberStats ? <MyStats /> : null}
           </aside>

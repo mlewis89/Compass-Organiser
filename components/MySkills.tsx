@@ -5,14 +5,13 @@ import { useEffect, useState } from "react";
 import {
   Button,
   Icon,
-  Label,
   Message,
   Modal,
   ModalActions,
   ModalContent,
   ModalHeader,
-  Segment,
 } from "semantic-ui-react";
+import { Panel } from "@/components/ui/Panel";
 import { QUERY_USER_SKILLS } from "@/lib/client/queries";
 import { ASSIGN_USER_SKILLS, REMOVE_USER_SKILLS } from "@/lib/client/mutations";
 import { useCompassContext } from "@/lib/client/CompassContext";
@@ -99,38 +98,35 @@ export default function MySkills() {
   };
 
   return (
-    <Segment padded>
-      <Label attached="top">My Skills</Label>
+    <Panel
+      title="My skills"
+      badge={mySkills.length ? <span className="work-chip">{mySkills.length}</span> : null}
+      action={
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAddOpen(true)}>
+          {mySkills.length ? "Edit" : "Add"}
+        </button>
+      }
+    >
       {mySkills.length === 0 ? (
-        <p style={{ color: "#666" }}>
-          No skills yet — add what you can help with.
+        <p className="work-muted">
+          Add what you can help with and we&apos;ll suggest tasks that suit you.
         </p>
       ) : (
-        <div
-          style={{
-            marginBottom: "0.75rem",
-            maxHeight: 120,
-            overflowY: "auto",
-          }}
-        >
+        <ul className="chip-list">
           {mySkills.map((skill) => (
-            <Button
-              icon
-              labelPosition="right"
-              key={skill._id}
-              size="mini"
-              style={{ marginBottom: "0.25rem" }}
-              onClick={() => removeChip(skill._id)}
-            >
+            <li key={skill._id} className="skill-chip">
               {skill.name}
-              <Icon name="delete" />
-            </Button>
+              <button
+                type="button"
+                aria-label={`Remove ${skill.name}`}
+                onClick={() => removeChip(skill._id)}
+              >
+                <Icon name="close" />
+              </button>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
-      <Button type="button" primary onClick={() => setAddOpen(true)}>
-        Add skills
-      </Button>
       {error ? (
         <Message negative content={error} style={{ marginTop: "0.75rem" }} />
       ) : null}
@@ -159,6 +155,6 @@ export default function MySkills() {
           </Button>
         </ModalActions>
       </Modal>
-    </Segment>
+    </Panel>
   );
 }

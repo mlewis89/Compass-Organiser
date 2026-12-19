@@ -2,13 +2,13 @@
 
 import { useMutation, useQuery } from "@apollo/client";
 import { useEffect, useState, type DragEvent, type ReactNode } from "react";
-import { Button, Checkbox, Label, Segment } from "semantic-ui-react";
+import { Icon } from "semantic-ui-react";
 import { QUERY_UNIT_BUCKETS, QUERY_UNASSIGNED_TASKS } from "@/lib/client/queries";
 import { SET_TASK_STATUS, SET_TASK_UNITS } from "@/lib/client/mutations";
 import type { Task, UnitBucket } from "@/lib/client/types";
 import { usePermissions } from "@/lib/client/usePermissions";
 import TaskKanban from "@/components/TaskKanban";
-import TaskList, { type TaskColumn } from "@/components/TaskList";
+import TaskList from "@/components/TaskList";
 import BulkTaskModal from "@/components/BulkTaskModal";
 import TaskModal from "@/components/TaskModal";
 import { isCompleteStatus, isWishlistStatus, TASK_STATUS } from "@/lib/taskStatus";
@@ -49,16 +49,6 @@ function findTaskInBuckets(
   return unassigned.find((task) => task._id === taskId);
 }
 
-const columns: TaskColumn[] = [
-  { key: "name", label: "Name" },
-  { key: "description", label: "Description" },
-  { key: "priority", label: "Priority" },
-  { key: "dueDate", label: "Due date" },
-  { key: "duration", label: "Duration" },
-  { key: "requiredSkills", label: "Required skills" },
-  { key: "responsible", label: "Responsible" },
-  { key: "status", label: "Status" },
-];
 
 function TaskBucketTable({
   tasks,
@@ -86,16 +76,16 @@ function TaskBucketTable({
   onTaskDrop?: (taskId: string) => void;
 }) {
   if (tasks.length === 0) {
-    return <p>{dropHint ? "Drop a task here." : "No tasks in this bucket."}</p>;
+    return (
+      <p className="task-rows-empty">{dropHint ? "Drop a task here." : "Nothing here yet."}</p>
+    );
   }
 
   return (
     <TaskList
       tasks={tasks}
-      columns={columns}
       hideWishlist={hideWishlist}
       hideCompleted={hideCompleted}
-      mobileSummary={["status", "dueDate", "responsible"]}
       onOpen={(task) => onOpen(task._id)}
       onComplete={(task) => onComplete(task._id)}
       onAddSubtask={onAddSubtask}
@@ -109,6 +99,7 @@ function TaskBucketTable({
 
 function TaskBucketSection({
   label,
+  count,
   unitId,
   dropActive,
   canDrop,
@@ -118,6 +109,7 @@ function TaskBucketSection({
   children,
 }: {
   label: string;
+  count: number;
   unitId: string | null;
   dropActive: boolean;
   canDrop: boolean;
@@ -127,9 +119,8 @@ function TaskBucketSection({
   children: ReactNode;
 }) {
   return (
-    <Segment
-      padded
-      className={dropActive ? "task-bucket is-drop-target" : "task-bucket"}
+    <section
+      className={dropActive ? "task-group is-drop-target" : "task-group"}
       onDragOver={
         canDrop
           ? (event: DragEvent<HTMLElement>) => {
@@ -157,9 +148,12 @@ function TaskBucketSection({
           : undefined
       }
     >
-      <Label attached="top">{label}</Label>
+      <header className="task-group-head">
+        <h3>{label}</h3>
+        <span className="task-group-count">{count}</span>
+      </header>
       {children}
-    </Segment>
+    </section>
   );
 }
 
@@ -316,8 +310,18 @@ export default function AllTasks() {
   };
 
   if (loading || !data?.unitBuckets) {
-    return <p>Loading</p>;
+    return (
+      <section className="work-panel">
+        <div className="task-skeletons">
+          <span />
+          <span />
+          <span />
+        </div>
+      </section>
+    );
   }
+  const countVisible = (tasks: Task[]) =>
+    bucketVisible(tasks).filter((task) => !task.isStub).length;
 
   const renderBucket = (tasks: Task[], unitId: string | null) =>
     view === "kanban" ? (
@@ -353,76 +357,77 @@ export default function AllTasks() {
 
   return (
     <>
-      <Segment padded>
-        <div className="task-bucket-toolbar">
-          <div className="task-bucket-toolbar-start">
+      <section className="work-panel all-tasks">
+        <header className="work-panel-head all-tasks-head">
+          <h2>All tasks</h2>
+          <div className="work-panel-action">
+            <div className="seg-control" role="group" aria-label="Layout">
+              <button
+                type="button"
+                className={view === "list" ? "is-active" : undefined}
+                onClick={() => persistView("list")}
+              >
+                <Icon name="list" /> List
+              </button>
+              <button
+                type="button"
+                className={view === "kanban" ? "is-active" : undefined}
+                onClick={() => persistView("kanban")}
+              >
+                <Icon name="columns" /> Board
+              </button>
+            </div>
             {permissions.canManageTasks ? (
               <>
-                <Button primary onClick={() => openTask(null)}>
-                  New Task
-                </Button>
-                <Button type="button" onClick={() => setShowBulkModal(true)}>
-                  Bulk create
-                </Button>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowBulkModal(true)}>
+                  Bulk add
+                </button>
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => openTask(null)}>
+                  <Icon name="plus" /> New task
+                </button>
               </>
             ) : null}
-            <Checkbox
-              toggle
-              label="Hide wishlist items"
-              checked={hideWishlist}
-              onChange={(_event, checkbox) =>
-                persistHideWishlist(Boolean(checkbox.checked))
-              }
-            />
-            <Checkbox
-              toggle
-              label="Hide completed"
-              checked={hideCompleted}
-              onChange={(_event, checkbox) =>
-                persistHideCompleted(Boolean(checkbox.checked))
-              }
-            />
-            {emptyBucketCount > 0 || showEmptyBuckets ? (
-              <Checkbox
-                toggle
-                label="Show empty buckets"
-                checked={showEmptyBuckets}
-                onChange={(_event, checkbox) =>
-                  persistShowEmptyBuckets(Boolean(checkbox.checked))
-                }
-              />
-            ) : null}
           </div>
-          <Button.Group size="tiny">
-            <Button
+        </header>
+        <div className="filter-chips" role="group" aria-label="Show">
+          <span className="filter-chips-label">Show</span>
+          <button
+            type="button"
+            className={hideCompleted ? "group-chip" : "group-chip is-on"}
+            aria-pressed={!hideCompleted}
+            onClick={() => persistHideCompleted(!hideCompleted)}
+          >
+            Completed
+          </button>
+          <button
+            type="button"
+            className={hideWishlist ? "group-chip" : "group-chip is-on"}
+            aria-pressed={!hideWishlist}
+            onClick={() => persistHideWishlist(!hideWishlist)}
+          >
+            Wishlist
+          </button>
+          {emptyBucketCount > 0 || showEmptyBuckets ? (
+            <button
               type="button"
-              active={view === "list"}
-              onClick={() => persistView("list")}
+              className={showEmptyBuckets ? "group-chip is-on" : "group-chip"}
+              aria-pressed={showEmptyBuckets}
+              onClick={() => persistShowEmptyBuckets(!showEmptyBuckets)}
             >
-              List
-            </Button>
-            <Button
-              type="button"
-              active={view === "kanban"}
-              onClick={() => persistView("kanban")}
-            >
-              Kanban
-            </Button>
-          </Button.Group>
+              Empty units
+            </button>
+          ) : null}
         </div>
-      </Segment>
-
       {buckets.length === 0 && !canViewAll ? (
-        <Segment padded>
-          <Label attached="top">Unit tasks</Label>
-          <p>You are not in any units yet, so there is no unit task bucket to show.</p>
-        </Segment>
+        <p className="work-muted">
+          You&apos;re not in a unit yet, so there are no unit tasks to show.
+        </p>
       ) : null}
-
       {visibleBuckets.map((bucket) => (
         <TaskBucketSection
           key={bucket.unit._id}
           label={bucket.unit.name}
+          count={countVisible(bucket.tasks)}
           unitId={bucket.unit._id}
           dropActive={
             dropBucketId === bucketKey(bucket.unit._id) &&
@@ -441,7 +446,8 @@ export default function AllTasks() {
 
       {showUnassigned ? (
         <TaskBucketSection
-          label="Unassigned"
+          label="No unit"
+          count={countVisible(unassigned)}
           unitId={null}
           dropActive={
             dropBucketId === UNASSIGNED_KEY &&
@@ -457,6 +463,7 @@ export default function AllTasks() {
           {renderBucket(unassigned, null)}
         </TaskBucketSection>
       ) : null}
+      </section>
 
       {showTaskModal ? (
         <TaskModal

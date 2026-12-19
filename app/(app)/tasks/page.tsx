@@ -1,8 +1,7 @@
 "use client";
 
-import { Grid, GridColumn, GridRow } from "semantic-ui-react";
 import MyTasks from "@/components/MyTasks";
-import SuggestedTasks from "@/components/SuggestedTasks";
+import UpForGrabs from "@/components/UpForGrabs";
 import TimeSlider from "@/components/TimeSlider";
 import MySkills from "@/components/MySkills";
 import AllTasks from "@/components/AllTasks";
@@ -11,23 +10,25 @@ import RequireGroupModule from "@/components/RequireGroupModule";
 export default function TasksPage() {
   return (
     <RequireGroupModule module="tasks">
-      <Grid doubling stackable className="tasks-page-grid">
-        <GridRow stretched>
-          <GridColumn width={10} className="tasks-page-main">
+      <div className="page">
+        <header className="page-head">
+          <div>
+            <h1>Tasks</h1>
+            <p>What you&apos;re on, what suits you, and everything the group needs done.</p>
+          </div>
+        </header>
+        <div className="dash-grid">
+          <div className="dash-main">
             <MyTasks />
-            <SuggestedTasks />
-          </GridColumn>
-          <GridColumn width={6} className="tasks-page-sidebar">
+            <UpForGrabs title="Suggested for you" limit={8} seeAllHref={null} />
+          </div>
+          <aside className="dash-side">
             <TimeSlider />
             <MySkills />
-          </GridColumn>
-        </GridRow>
-        <GridRow stretched columns={1}>
-          <GridColumn className="tasks-page-all">
-            <AllTasks />
-          </GridColumn>
-        </GridRow>
-      </Grid>
+          </aside>
+        </div>
+        <AllTasks />
+      </div>
     </RequireGroupModule>
   );
 }

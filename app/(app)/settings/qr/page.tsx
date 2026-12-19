@@ -9,6 +9,7 @@ import type { GroupSummary } from "@/lib/client/types";
 import { usePermissions } from "@/lib/client/usePermissions";
 import PendingReports from "@/components/PendingReports";
 import RequireGroupModule from "@/components/RequireGroupModule";
+import SwitchRow from "@/components/ui/SwitchRow";
 import { useToast } from "@/components/work/Toast";
 
 function appOrigin() {
@@ -103,36 +104,22 @@ export default function QrSettingsPage() {
           <header className="work-panel-head">
             <h2>Report settings</h2>
           </header>
-          <label className="check-field">
-            <input
-              type="checkbox"
+          <div className="switch-list">
+            <SwitchRow
+              label="Accept reports from the public"
+              description="People without an account can report faults and ideas. These always wait for a leader to approve them."
               disabled={!canEdit || saving || !group}
               checked={group?.publicReportsEnabled ?? true}
-              onChange={(event) => toggle("publicReportsEnabled", event.target.checked)}
+              onChange={(checked) => toggle("publicReportsEnabled", checked)}
             />
-            <span>
-              <strong>Accept reports from the public</strong>
-              <small>
-                People without an account can report faults and ideas. These always wait for a
-                leader to approve them.
-              </small>
-            </span>
-          </label>
-          <label className="check-field">
-            <input
-              type="checkbox"
+            <SwitchRow
+              label="Members' reports need approval too"
+              description="Off: a member's report becomes a task straight away, assigned to them unless they untick it. On: it waits here for a leader."
               disabled={!canEdit || saving || !group}
               checked={group?.requireMemberReportApproval ?? false}
-              onChange={(event) => toggle("requireMemberReportApproval", event.target.checked)}
+              onChange={(checked) => toggle("requireMemberReportApproval", checked)}
             />
-            <span>
-              <strong>Members&apos; reports need approval too</strong>
-              <small>
-                Off: a member&apos;s report becomes a task straight away (assigned to them unless
-                they untick it). On: it waits here for a leader.
-              </small>
-            </span>
-          </label>
+          </div>
           {!canEdit ? (
             <p className="work-muted">Only Group Leaders and Assistant Group Leaders can change these.</p>
           ) : null}

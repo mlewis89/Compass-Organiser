@@ -4,16 +4,8 @@ import { useQuery } from "@apollo/client";
 import { useState } from "react";
 import { QUERY_CONTRIBUTIONS } from "@/lib/client/queries";
 import type { Contribution } from "@/lib/client/types";
+import { Avatar } from "@/components/ui/Panel";
 
-function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .map((part) => part[0])
-    .filter(Boolean)
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
-}
 
 function lastDone(value?: string | null) {
   if (!value) {
@@ -25,6 +17,7 @@ function lastDone(value?: string | null) {
 /** Leader view: who is completing tasks, who has capacity, who is overloaded. */
 export default function Contributions() {
   const [days, setDays] = useState(30);
+  const [showAll, setShowAll] = useState(false);
   const { data, loading, error } = useQuery<{ contributions: Contribution[] }>(
     QUERY_CONTRIBUTIONS,
     { variables: { days } },
@@ -69,12 +62,12 @@ export default function Contributions() {
             </p>
           ) : null}
           <ul className="contrib-list">
-            {rows.map((row) => {
+            {(showAll ? rows : rows.slice(0, 6)).map((row) => {
               const name = row.user.displayName || `${row.user.firstName ?? ""} ${row.user.lastName ?? ""}`.trim();
               const over = row.openAssigned > row.availability;
               return (
                 <li key={row.user._id}>
-                  <span className="avatar">{initials(name || "?")}</span>
+                  <Avatar name={name || "?"} />
                   <span className="contrib-main">
                     <span className="contrib-name">{name}</span>
                     <span className="contrib-bar" aria-hidden="true">
@@ -82,7 +75,9 @@ export default function Contributions() {
                     </span>
                   </span>
                   <span className="contrib-stats">
-                    <b>{row.completed}</b> done
+                    <span>
+                      <b>{row.completed}</b> done
+                    </span>
                     {lastDone(row.lastCompletedAt) ? (
                       <small>last {lastDone(row.lastCompletedAt)}</small>
                     ) : null}
@@ -97,6 +92,11 @@ export default function Contributions() {
               );
             })}
           </ul>
+          {rows.length > 6 && !showAll ? (
+            <button type="button" className="work-toggle" onClick={() => setShowAll(true)}>
+              Show all {rows.length} members
+            </button>
+          ) : null}
         </>
       )}
     </section>
