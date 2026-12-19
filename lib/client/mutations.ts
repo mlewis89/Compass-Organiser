@@ -114,20 +114,6 @@ export const ASSIGN_USER_TASK = gql`
     assignUserTask(taskId: $taskId) {
       _id
       displayName
-      myTasks {
-        _id
-        description
-        dueDate
-        duration
-        name
-        priority
-        status
-        parentTaskId
-        parent {
-          _id
-          name
-        }
-      }
     }
   }
 `;
@@ -137,20 +123,6 @@ export const REMOVE_USER_TASK = gql`
     removeUserFromTask(taskId: $taskId) {
       _id
       displayName
-      myTasks {
-        _id
-        name
-        status
-        priority
-        duration
-        dueDate
-        description
-        parentTaskId
-        parent {
-          _id
-          name
-        }
-      }
     }
   }
 `;

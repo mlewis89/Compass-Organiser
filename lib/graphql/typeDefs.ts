@@ -181,6 +181,80 @@ export const typeDefs = `#graphql
     parent: Task
     descendantCount: Int
     isStub: Boolean
+    completedAt: String
+    origin: String
+    group: TaskGroup
+  }
+
+  type TaskGroup {
+    _id: ID!
+    name: String!
+    slug: String!
+  }
+
+  type MyTaskStats {
+    openCount: Int!
+    availability: Int!
+    overCapacity: Boolean!
+    completedLast7Days: Int!
+    completedLast30Days: Int!
+    completedTotal: Int!
+  }
+
+  type Contribution {
+    user: User!
+    openAssigned: Int!
+    completed: Int!
+    availability: Int!
+    lastCompletedAt: String
+  }
+
+  type ReportPage {
+    groupName: String!
+    slug: String!
+    publicReportsEnabled: Boolean!
+    requireMemberReportApproval: Boolean!
+    tasksEnabled: Boolean!
+    signedIn: Boolean!
+    isMember: Boolean!
+  }
+
+  type Report {
+    _id: ID!
+    kind: String!
+    title: String!
+    description: String
+    location: String
+    reporterName: String
+    reporterContact: String
+    reporter: User
+    assignToReporter: Boolean
+    status: String!
+    createdAt: String
+    task: Task
+  }
+
+  input submitReportInput {
+    groupSlug: String!
+    kind: String!
+    title: String!
+    description: String
+    location: String
+    reporterName: String
+    reporterContact: String
+    assignToMe: Boolean
+    website: String
+  }
+
+  type SubmitReportResult {
+    status: String!
+    message: String!
+    task: Task
+  }
+
+  input groupReportSettingsInput {
+    publicReportsEnabled: Boolean
+    requireMemberReportApproval: Boolean
   }
 
   input updateTask {
@@ -246,6 +320,8 @@ export const typeDefs = `#graphql
     slug: String!
     status: String
     enabledModules: EnabledModules!
+    publicReportsEnabled: Boolean
+    requireMemberReportApproval: Boolean
   }
 
   type EnabledModules {
@@ -264,6 +340,7 @@ export const typeDefs = `#graphql
     canManageMembers: Boolean
     canManageGroupModules: Boolean
     canViewAllUnitBuckets: Boolean
+    canReviewReports: Boolean
     isPlatformAdmin: Boolean
   }
 
@@ -331,6 +408,12 @@ export const typeDefs = `#graphql
     adminGroups: [AdminGroup]
     orphanedUsers: [User]
     adminGroupMembers(groupId: ID!): [User]
+    myTasks(includeCompleted: Boolean): [Task!]!
+    myTaskStats: MyTaskStats!
+    openTasksAllGroups(limit: Int): [Task!]!
+    contributions(days: Int): [Contribution!]!
+    reportPage(slug: String!): ReportPage
+    pendingReports: [Report!]!
   }
 
   type Mutation {
@@ -380,5 +463,9 @@ export const typeDefs = `#graphql
     updateGroupModules(modules: updateGroupModulesInput!): Group
     assignUserToGroup(userId: ID!, groupId: ID!, roleIds: [ID]): User
     removeUserFromGroup(userId: ID!, groupId: ID!): User
+    submitReport(report: submitReportInput!): SubmitReportResult!
+    approveReport(reportId: ID!): Report
+    rejectReport(reportId: ID!): Report
+    updateGroupReportSettings(settings: groupReportSettingsInput!): Group
   }
 `;

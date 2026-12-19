@@ -45,6 +45,12 @@ export const groups = pgTable("groups", {
       noticeBoard: true,
       memberStats: true,
     }),
+  /** Fault/idea reports from the hall QR code page (anyone with the link). */
+  publicReportsEnabled: boolean("public_reports_enabled").notNull().default(true),
+  /** When true, reports from signed-in members also wait for admin approval. */
+  requireMemberReportApproval: boolean("require_member_report_approval")
+    .notNull()
+    .default(false),
   ...timestamps,
 }, (table) => [uniqueIndex("groups_slug_idx").on(table.slug)]);
 
@@ -180,10 +186,18 @@ export const tasks = pgTable("tasks", {
   parentTaskId: uuid("parent_task_id").references((): AnyPgColumn => tasks.id, {
     onDelete: "cascade",
   }),
+  /** Set when status moves to complete; cleared if reopened. */
+  completedAt: timestamp("completed_at", { withTimezone: true }),
+  completedByUserId: uuid("completed_by_user_id").references(() => users.id, {
+    onDelete: "set null",
+  }),
+  /** "report" when the task came from a QR fault/idea report. */
+  origin: text("origin"),
   ...timestamps,
 }, (table) => [
   index("tasks_group_idx").on(table.groupId),
   index("tasks_parent_idx").on(table.parentTaskId),
+  index("tasks_group_completed_idx").on(table.groupId, table.completedAt),
 ]);
 
 export const taskSkills = pgTable("task_skills", {
@@ -193,7 +207,10 @@ export const taskSkills = pgTable("task_skills", {
   skillId: uuid("skill_id")
     .notNull()
     .references(() => skills.id, { onDelete: "cascade" }),
-}, (table) => [primaryKey({ columns: [table.taskId, table.skillId] })]);
+}, (table) => [
+  primaryKey({ columns: [table.taskId, table.skillId] }),
+  index("task_skills_skill_idx").on(table.skillId),
+]);
 
 export const taskResponsible = pgTable("task_responsible", {
   taskId: uuid("task_id")
@@ -202,7 +219,10 @@ export const taskResponsible = pgTable("task_responsible", {
   userId: uuid("user_id")
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
-}, (table) => [primaryKey({ columns: [table.taskId, table.userId] })]);
+}, (table) => [
+  primaryKey({ columns: [table.taskId, table.userId] }),
+  index("task_responsible_user_idx").on(table.userId),
+]);
 
 export const units = pgTable("units", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -223,7 +243,10 @@ export const unitMembers = pgTable("unit_members", {
   userId: uuid("user_id")
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
-}, (table) => [primaryKey({ columns: [table.unitId, table.userId] })]);
+}, (table) => [
+  primaryKey({ columns: [table.unitId, table.userId] }),
+  index("unit_members_user_idx").on(table.userId),
+]);
 
 export const taskUnits = pgTable("task_units", {
   taskId: uuid("task_id")
@@ -232,7 +255,10 @@ export const taskUnits = pgTable("task_units", {
   unitId: uuid("unit_id")
     .notNull()
     .references(() => units.id, { onDelete: "cascade" }),
-}, (table) => [primaryKey({ columns: [table.taskId, table.unitId] })]);
+}, (table) => [
+  primaryKey({ columns: [table.taskId, table.unitId] }),
+  index("task_units_unit_idx").on(table.unitId),
+]);
 
 export const userTasks = pgTable("user_tasks", {
   userId: uuid("user_id")
@@ -241,7 +267,42 @@ export const userTasks = pgTable("user_tasks", {
   taskId: uuid("task_id")
     .notNull()
     .references(() => tasks.id, { onDelete: "cascade" }),
-}, (table) => [primaryKey({ columns: [table.userId, table.taskId] })]);
+}, (table) => [
+  primaryKey({ columns: [table.userId, table.taskId] }),
+  index("user_tasks_task_idx").on(table.taskId),
+]);
+
+/**
+ * Fault / idea reports from a group's QR code page. Public reports (and member
+ * reports when the group requires it) wait here as "pending" until an admin
+ * approves them into a task or rejects them.
+ */
+export const reports = pgTable("reports", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  groupId: uuid("group_id")
+    .notNull()
+    .references(() => groups.id, { onDelete: "cascade" }),
+  /** fault | idea */
+  kind: text("kind").notNull(),
+  title: text("title").notNull(),
+  description: text("description"),
+  location: text("location"),
+  reporterName: text("reporter_name"),
+  reporterContact: text("reporter_contact"),
+  reporterUserId: uuid("reporter_user_id").references(() => users.id, {
+    onDelete: "set null",
+  }),
+  /** Signed-in reporter asked to take the task on once it is approved. */
+  assignToReporter: boolean("assign_to_reporter").notNull().default(false),
+  /** pending | approved | rejected */
+  status: text("status").notNull().default("pending"),
+  taskId: uuid("task_id").references(() => tasks.id, { onDelete: "set null" }),
+  reviewedByUserId: uuid("reviewed_by_user_id").references(() => users.id, {
+    onDelete: "set null",
+  }),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  ...timestamps,
+}, (table) => [index("reports_group_status_idx").on(table.groupId, table.status)]);
 
 export const boardPosts = pgTable("board_posts", {
   id: uuid("id").defaultRandom().primaryKey(),

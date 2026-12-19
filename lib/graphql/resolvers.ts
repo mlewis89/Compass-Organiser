@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { GraphQLError } from "graphql";
 import { clerkClient } from "@clerk/nextjs/server";
@@ -41,6 +41,7 @@ import {
 import {
   TASK_STATUS,
   isTaskOpen,
+  isTaskStatus,
   isWishlistStatus,
 } from "@/lib/taskStatus";
 import { pickSuggestedTasks } from "@/lib/suggestedTasks";
@@ -53,6 +54,7 @@ import {
   groups,
   membershipRoles,
   memberships,
+  reports,
   roles,
   skills,
   taskResponsible,
@@ -163,16 +165,6 @@ async function loadUsersByIds(ids: string[]) {
   return ids.map((id) => byId.get(id)).filter(Boolean);
 }
 
-async function loadSkillsForTask(taskId: string) {
-  const db = getDb();
-  const rows = await db
-    .select({ skill: skills })
-    .from(taskSkills)
-    .innerJoin(skills, eq(taskSkills.skillId, skills.id))
-    .where(eq(taskSkills.taskId, taskId));
-  return rows.map(({ skill }) => mapSkillRow(skill));
-}
-
 async function loadResponsibleUserIds(taskId: string): Promise<string[]> {
   const db = getDb();
   const rows = await db
@@ -180,16 +172,6 @@ async function loadResponsibleUserIds(taskId: string): Promise<string[]> {
     .from(taskResponsible)
     .where(eq(taskResponsible.taskId, taskId));
   return rows.map((row) => row.userId);
-}
-
-async function loadResponsibleForTask(taskId: string) {
-  const db = getDb();
-  const rows = await db
-    .select({ user: users })
-    .from(taskResponsible)
-    .innerJoin(users, eq(taskResponsible.userId, users.id))
-    .where(eq(taskResponsible.taskId, taskId));
-  return rows.map(({ user }) => mapUser(user));
 }
 
 async function setTaskResponsible(taskId: string, people: UserInput[] | null | undefined) {
@@ -242,6 +224,90 @@ async function loadUnitsForTask(taskId: string) {
     .innerJoin(units, eq(taskUnits.unitId, units.id))
     .where(eq(taskUnits.taskId, taskId));
   return Promise.all(rows.map(({ unit }) => mapUnit(unit)));
+}
+
+function groupBy<T, K>(items: T[], key: (item: T) => K): Map<K, T[]> {
+  const out = new Map<K, T[]>();
+  for (const item of items) {
+    const k = key(item);
+    const list = out.get(k);
+    if (list) {
+      list.push(item);
+    } else {
+      out.set(k, [item]);
+    }
+  }
+  return out;
+}
+
+/** One query for every task's skills (avoids an N+1 per task). */
+async function loadSkillsForTasks(taskIds: string[]) {
+  const out = new Map<string, ReturnType<typeof mapSkillRow>[]>();
+  if (taskIds.length === 0) {
+    return out;
+  }
+  const rows = await getDb()
+    .select({ taskId: taskSkills.taskId, skill: skills })
+    .from(taskSkills)
+    .innerJoin(skills, eq(taskSkills.skillId, skills.id))
+    .where(inArray(taskSkills.taskId, taskIds));
+  for (const [taskId, list] of groupBy(rows, (row) => row.taskId)) {
+    out.set(taskId, list.map(({ skill }) => mapSkillRow(skill)));
+  }
+  return out;
+}
+
+async function loadResponsibleForTasks(taskIds: string[]) {
+  const out = new Map<string, ReturnType<typeof mapUser>[]>();
+  if (taskIds.length === 0) {
+    return out;
+  }
+  const rows = await getDb()
+    .select({ taskId: taskResponsible.taskId, user: users })
+    .from(taskResponsible)
+    .innerJoin(users, eq(taskResponsible.userId, users.id))
+    .where(inArray(taskResponsible.taskId, taskIds));
+  for (const [taskId, list] of groupBy(rows, (row) => row.taskId)) {
+    out.set(taskId, list.map(({ user }) => mapUser(user)));
+  }
+  return out;
+}
+
+async function loadUnitsForTasks(taskIds: string[]) {
+  const out = new Map<
+    string,
+    Array<typeof units.$inferSelect & { _id: string; members: ReturnType<typeof mapUser>[] }>
+  >();
+  if (taskIds.length === 0) {
+    return out;
+  }
+  const db = getDb();
+  const rows = await db
+    .select({ taskId: taskUnits.taskId, unit: units })
+    .from(taskUnits)
+    .innerJoin(units, eq(taskUnits.unitId, units.id))
+    .where(inArray(taskUnits.taskId, taskIds));
+  const unitIds = [...new Set(rows.map((row) => row.unit.id))];
+  const memberRows =
+    unitIds.length > 0
+      ? await db
+          .select({ unitId: unitMembers.unitId, user: users })
+          .from(unitMembers)
+          .innerJoin(users, eq(unitMembers.userId, users.id))
+          .where(inArray(unitMembers.unitId, unitIds))
+      : [];
+  const membersByUnit = groupBy(memberRows, (row) => row.unitId);
+  for (const [taskId, list] of groupBy(rows, (row) => row.taskId)) {
+    out.set(
+      taskId,
+      list.map(({ unit }) => ({
+        ...unit,
+        _id: unit.id,
+        members: (membersByUnit.get(unit.id) ?? []).map(({ user }) => mapUser(user)),
+      })),
+    );
+  }
+  return out;
 }
 
 async function loadUnitMemberIdsForTask(taskId: string): Promise<string[]> {
@@ -800,32 +866,65 @@ async function mapTasks(
   for (const parent of extraParents) {
     parentById.set(parent.id, { _id: parent.id, name: parent.name });
   }
-  const descendantCounts = await loadDescendantCounts(rows.map((task) => task.id));
-  return Promise.all(
-    rows.map(async (task) => ({
+  const realIds = rows.filter((task) => !stubIds.has(task.id)).map((task) => task.id);
+  const creatorIds = [
+    ...new Set(
+      rows
+        .filter((task) => !stubIds.has(task.id))
+        .map((task) => task.createdByUserId)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ];
+  const [descendantCounts, skillsByTask, responsibleByTask, unitsByTask, creators] =
+    await Promise.all([
+      loadDescendantCounts(rows.map((task) => task.id)),
+      loadSkillsForTasks(realIds),
+      loadResponsibleForTasks(realIds),
+      loadUnitsForTasks(realIds),
+      loadUsersByIds(creatorIds),
+    ]);
+  const creatorById = new Map(
+    creators.map((creator) => [creator!._id as string, creator]),
+  );
+  const groupIds = [...new Set(rows.map((task) => task.groupId))];
+  const groupRows =
+    groupIds.length > 0
+      ? await getDb()
+          .select({ id: groups.id, name: groups.name, slug: groups.slug })
+          .from(groups)
+          .where(inArray(groups.id, groupIds))
+      : [];
+  const groupById = new Map(
+    groupRows.map((group) => [
+      group.id,
+      { _id: group.id, name: group.name, slug: group.slug },
+    ]),
+  );
+  return rows.map((task) => {
+    const isStub = stubIds.has(task.id);
+    return {
       ...task,
       _id: task.id,
       Name: task.name,
       Priority: task.priority,
       dueDate: dateString(task.dueDate),
+      completedAt: dateString(task.completedAt),
       parentTaskId: task.parentTaskId,
       parent: task.parentTaskId
         ? (parentById.get(task.parentTaskId) ?? null)
         : null,
       descendantCount: descendantCounts.get(task.id) ?? 0,
-      isStub: stubIds.has(task.id),
-      requiredSkills: stubIds.has(task.id)
-        ? []
-        : await loadSkillsForTask(task.id),
-      responsible: stubIds.has(task.id)
-        ? []
-        : await loadResponsibleForTask(task.id),
-      units: stubIds.has(task.id) ? [] : await loadUnitsForTask(task.id),
-      createdBy: stubIds.has(task.id)
-        ? null
-        : await loadUserById(task.createdByUserId),
-    })),
-  );
+      isStub,
+      group: groupById.get(task.groupId) ?? null,
+      requiredSkills: isStub ? [] : (skillsByTask.get(task.id) ?? []),
+      responsible: isStub ? [] : (responsibleByTask.get(task.id) ?? []),
+      units: isStub ? [] : (unitsByTask.get(task.id) ?? []),
+      createdBy:
+        isStub || !task.createdByUserId
+          ? null
+          : (creatorById.get(task.createdByUserId) ?? null),
+    };
+  });
 }
 
 async function mapTask(
@@ -968,29 +1067,6 @@ async function loadUnitIdsByTaskIds(
   return byTask;
 }
 
-async function canSeeUnitAssignedTask(
-  task: TaskRow,
-  userId: string,
-  userUnitIds: Set<string>,
-  claimedIds: Set<string>,
-  taskUnitIds: string[],
-): Promise<boolean> {
-  if (taskUnitIds.length === 0) {
-    return true;
-  }
-  if (task.createdByUserId === userId) {
-    return true;
-  }
-  if (claimedIds.has(task.id)) {
-    return true;
-  }
-  if (taskUnitIds.some((unitId) => userUnitIds.has(unitId))) {
-    return true;
-  }
-  const responsibleIds = await loadResponsibleUserIds(task.id);
-  return responsibleIds.includes(userId);
-}
-
 async function filterVisibleTasks(
   rows: TaskRow[],
   userId: string,
@@ -1000,25 +1076,26 @@ async function filterVisibleTasks(
   if (viewAll) {
     return rows;
   }
-  const [userUnitIds, claimedIds, unitIdsByTask] = await Promise.all([
+  const [userUnitIds, claimedIds, unitIdsByTask, responsibleIds] = await Promise.all([
     loadUserUnitIds(userId, groupId).then((ids) => new Set(ids)),
     loadClaimedTaskIds(userId),
     loadUnitIdsByTaskIds(rows.map((row) => row.id)),
+    getDb()
+      .select({ taskId: taskResponsible.taskId })
+      .from(taskResponsible)
+      .where(eq(taskResponsible.userId, userId))
+      .then((list) => new Set(list.map((row) => row.taskId))),
   ]);
-  const visible: TaskRow[] = [];
-  for (const task of rows) {
-    const allowed = await canSeeUnitAssignedTask(
-      task,
-      userId,
-      userUnitIds,
-      claimedIds,
-      unitIdsByTask.get(task.id) ?? [],
+  return rows.filter((task) => {
+    const taskUnitIds = unitIdsByTask.get(task.id) ?? [];
+    return (
+      taskUnitIds.length === 0 ||
+      task.createdByUserId === userId ||
+      claimedIds.has(task.id) ||
+      responsibleIds.has(task.id) ||
+      taskUnitIds.some((unitId) => userUnitIds.has(unitId))
     );
-    if (allowed) {
-      visible.push(task);
-    }
-  }
-  return visible;
+  });
 }
 
 async function loadVisibleUnits(
@@ -1077,6 +1154,105 @@ async function mapUnitBucket(
     allocated: openTasks.filter((task) => withResponsible.has(task.id)).length,
     total: openTasks.length,
   };
+}
+
+/**
+ * Load a task the user may act on in ANY group they belong to (not only the
+ * active-group cookie), so "My tasks" can span every organisation.
+ */
+async function loadTaskForMember(
+  user: NonNullable<GraphQLContext["user"]>,
+  taskId: string,
+): Promise<TaskRow | null> {
+  requireUuid(taskId, "taskId");
+  const db = getDb();
+  const [row] = await db.select().from(tasks).where(eq(tasks.id, taskId)).limit(1);
+  if (!row) {
+    return null;
+  }
+  if (!isPlatformAdmin(user.email) && !(await hasActiveMembership(user._id, row.groupId))) {
+    throw AuthenticationError;
+  }
+  await requireModule(row.groupId, "tasks");
+  return row;
+}
+
+function completionFields(status: string | null | undefined, userId: string) {
+  if (status === undefined || status === null) {
+    return {};
+  }
+  return status === TASK_STATUS.complete
+    ? { completedAt: new Date(), completedByUserId: userId }
+    : { completedAt: null, completedByUserId: null };
+}
+
+/** Open, unclaimed tasks in one group that suit this person (skills + unit fence). */
+async function suggestTaskRowsForGroup(
+  user: NonNullable<GraphQLContext["user"]>,
+  targetId: string,
+  groupId: string,
+  skillIds: string[],
+  limit: number,
+): Promise<TaskRow[]> {
+  const db = getDb();
+  const [matching, unskilled, userUnitIdList, viewAll] = await Promise.all([
+    skillIds.length === 0
+      ? Promise.resolve([] as Array<{ task: TaskRow }>)
+      : db
+          .select({ task: tasks })
+          .from(taskSkills)
+          .innerJoin(tasks, eq(taskSkills.taskId, tasks.id))
+          .where(
+            and(eq(tasks.groupId, groupId), inArray(taskSkills.skillId, skillIds)),
+          ),
+    db
+      .select({ task: tasks })
+      .from(tasks)
+      .leftJoin(taskSkills, eq(tasks.id, taskSkills.taskId))
+      .where(and(eq(tasks.groupId, groupId), isNull(taskSkills.taskId))),
+    loadUserUnitIds(targetId, groupId),
+    canViewAllUnitBuckets(user, groupId),
+  ]);
+
+  const unique = new Map<string, TaskRow>();
+  const skillMatchedIds = new Set<string>();
+  for (const { task } of matching) {
+    unique.set(task.id, task);
+    skillMatchedIds.add(task.id);
+  }
+  for (const { task } of unskilled) {
+    unique.set(task.id, task);
+  }
+
+  const candidateIds = [...unique.keys()];
+  if (candidateIds.length === 0) {
+    return [];
+  }
+
+  const [claimedRows, responsibleRows, unitIdsByTask] = await Promise.all([
+    db
+      .select({ taskId: userTasks.taskId })
+      .from(userTasks)
+      .where(inArray(userTasks.taskId, candidateIds)),
+    db
+      .select({ taskId: taskResponsible.taskId })
+      .from(taskResponsible)
+      .where(inArray(taskResponsible.taskId, candidateIds)),
+    loadUnitIdsByTaskIds(candidateIds),
+  ]);
+  const takenIds = new Set([
+    ...claimedRows.map((row) => row.taskId),
+    ...responsibleRows.map((row) => row.taskId),
+  ]);
+  return pickSuggestedTasks({
+    candidates: [...unique.values()],
+    skillMatchedIds,
+    takenIds,
+    unitIdsByTask,
+    userUnitIds: new Set(userUnitIdList),
+    viewAll,
+    limit,
+  });
 }
 
 async function ensureUserTaskAssignment(userId: string, taskId: string) {
@@ -1250,6 +1426,8 @@ function mapGroup(group: {
   slug: string;
   status: string | null;
   enabledModules?: unknown;
+  publicReportsEnabled?: boolean | null;
+  requireMemberReportApproval?: boolean | null;
 }) {
   return {
     _id: group.id,
@@ -1257,6 +1435,8 @@ function mapGroup(group: {
     slug: group.slug,
     status: group.status,
     enabledModules: expandEnabledModules(group.enabledModules),
+    publicReportsEnabled: group.publicReportsEnabled ?? true,
+    requireMemberReportApproval: group.requireMemberReportApproval ?? false,
   };
 }
 
@@ -1308,6 +1488,546 @@ async function canSeePrivateContent(
   return hasActiveMembership(context.user._id, groupId);
 }
 
+// ---------------------------------------------------------------------------
+// Cross-organisation "my work", contribution stats and QR fault/idea reports
+// ---------------------------------------------------------------------------
+
+const REPORT_KINDS = ["fault", "idea"] as const;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Groups this person is an active member of where the tasks module is on. */
+async function taskGroupIdsForUser(userId: string): Promise<string[]> {
+  const rows = await listUserActiveGroups(userId);
+  return rows
+    .filter((group) => isModuleEnabled(group.enabledModules, "tasks"))
+    .map((group) => group.id);
+}
+
+/** Tasks claimed by / naming this person, limited to the given groups. */
+async function loadAssignedRowsAcrossGroups(
+  userId: string,
+  groupIds: string[],
+): Promise<TaskRow[]> {
+  if (groupIds.length === 0) {
+    return [];
+  }
+  const rows = await loadTasksForUser(userId);
+  const allowed = new Set(groupIds);
+  return rows.filter((task) => allowed.has(task.groupId));
+}
+
+function cleanText(value: string | null | undefined, max: number): string | null {
+  if (value == null) {
+    return null;
+  }
+  const trimmed = value.replace(/\s+/g, " ").trim();
+  if (!trimmed) {
+    return null;
+  }
+  return trimmed.slice(0, max);
+}
+
+function cleanMultiline(value: string | null | undefined, max: number): string | null {
+  if (value == null) {
+    return null;
+  }
+  const trimmed = value.trim();
+  return trimmed ? trimmed.slice(0, max) : null;
+}
+
+function reportTaskName(kind: string, title: string) {
+  return `${kind === "idea" ? "Idea" : "Fault"}: ${title}`;
+}
+
+function reportTaskDescription(report: {
+  description: string | null;
+  location: string | null;
+  reporterName?: string | null;
+}) {
+  const parts: string[] = [];
+  if (report.description) {
+    parts.push(report.description);
+  }
+  if (report.location) {
+    parts.push(`Location: ${report.location}`);
+  }
+  if (report.reporterName) {
+    parts.push(`Reported by: ${report.reporterName}`);
+  }
+  return parts.join("\n\n") || null;
+}
+
+async function createTaskFromReport(
+  report: {
+    groupId: string;
+    kind: string;
+    title: string;
+    description: string | null;
+    location: string | null;
+    reporterName?: string | null;
+  },
+  createdByUserId: string | null,
+  assigneeId: string | null,
+): Promise<TaskRow> {
+  const db = getDb();
+  const status =
+    report.kind === "idea" && !assigneeId ? TASK_STATUS.wishlist : TASK_STATUS.toDo;
+  const [created] = await db
+    .insert(tasks)
+    .values({
+      groupId: report.groupId,
+      name: reportTaskName(report.kind, report.title),
+      description: reportTaskDescription(report),
+      status,
+      dueDate: defaultDueDate(),
+      duration: 1,
+      priority: report.kind === "fault" ? 6 : 4,
+      createdByUserId,
+      origin: "report",
+    })
+    .returning();
+  if (assigneeId) {
+    await ensureUserTaskAssignment(assigneeId, created.id);
+  }
+  return created;
+}
+
+async function mapReport(row: typeof reports.$inferSelect) {
+  const [reporter, taskRow] = await Promise.all([
+    loadUserById(row.reporterUserId),
+    row.taskId ? loadTasksByIds([row.taskId]).then((list) => list[0]) : null,
+  ]);
+  return {
+    ...row,
+    _id: row.id,
+    createdAt: dateString(row.createdAt),
+    reporter,
+    task: taskRow ? await mapTask(taskRow) : null,
+  };
+}
+
+async function loadPendingReport(reportId: string, groupId: string) {
+  requireUuid(reportId, "reportId");
+  const [row] = await getDb()
+    .select()
+    .from(reports)
+    .where(and(eq(reports.id, reportId), eq(reports.groupId, groupId)))
+    .limit(1);
+  if (!row) {
+    throw new GraphQLError("Report not found");
+  }
+  if (row.status !== "pending") {
+    throw new GraphQLError("This report has already been reviewed");
+  }
+  return row;
+}
+
+const extraQueries = {
+  myTasks: async (
+    _parent: unknown,
+    { includeCompleted }: { includeCompleted?: boolean | null },
+    context: GraphQLContext,
+  ) => {
+    const user = requireUser(context.user);
+    const groupIds = await taskGroupIdsForUser(user._id);
+    const assigned = await loadAssignedRowsAcrossGroups(user._id, groupIds);
+    const forest = await expandTaskForest(assigned);
+    if (includeCompleted) {
+      return mapTasks(forest);
+    }
+    const open = forest.filter((task) => task.status !== TASK_STATUS.complete);
+    const { rows, stubIds } = includeAncestorStubs(open, forest);
+    return mapTasks(rows, stubIds);
+  },
+  myTaskStats: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+    const user = requireUser(context.user);
+    const db = getDb();
+    const groupIds = await taskGroupIdsForUser(user._id);
+    const [assigned, [profile], completedRows] = await Promise.all([
+      loadAssignedRowsAcrossGroups(user._id, groupIds),
+      db
+        .select({ taskAvailability: users.taskAvailability })
+        .from(users)
+        .where(eq(users.id, user._id))
+        .limit(1),
+      db
+        .select({ completedAt: tasks.completedAt })
+        .from(tasks)
+        .where(eq(tasks.completedByUserId, user._id)),
+    ]);
+    const openCount = assigned.filter(isTaskOpen).length;
+    const availability = profile?.taskAvailability ?? 0;
+    const now = Date.now();
+    const within = (days: number) =>
+      completedRows.filter(
+        (row) => row.completedAt && now - row.completedAt.getTime() <= days * DAY_MS,
+      ).length;
+    return {
+      openCount,
+      availability,
+      overCapacity: openCount > availability,
+      completedLast7Days: within(7),
+      completedLast30Days: within(30),
+      completedTotal: completedRows.length,
+    };
+  },
+  openTasksAllGroups: async (
+    _parent: unknown,
+    { limit }: { limit?: number | null },
+    context: GraphQLContext,
+  ) => {
+    const user = requireUser(context.user);
+    const cap = Math.min(Math.max(limit ?? 10, 1), 50);
+    const db = getDb();
+    const [groupIds, owned] = await Promise.all([
+      taskGroupIdsForUser(user._id),
+      db
+        .select({ skillId: userSkills.skillId })
+        .from(userSkills)
+        .where(eq(userSkills.userId, user._id)),
+    ]);
+    const skillIds = owned.map((row) => row.skillId);
+    const perGroup = await Promise.all(
+      groupIds.map((groupId) =>
+        suggestTaskRowsForGroup(user, user._id, groupId, skillIds, cap),
+      ),
+    );
+    // Round-robin across groups so one busy organisation does not crowd out the rest.
+    const merged: TaskRow[] = [];
+    for (let i = 0; merged.length < cap; i += 1) {
+      let added = false;
+      for (const list of perGroup) {
+        if (list[i] && merged.length < cap) {
+          merged.push(list[i]);
+          added = true;
+        }
+      }
+      if (!added) {
+        break;
+      }
+    }
+    return mapTasks(merged);
+  },
+  contributions: async (
+    _parent: unknown,
+    { days }: { days?: number | null },
+    context: GraphQLContext,
+  ) => {
+    const user = requireUser(context.user);
+    const groupId = requireGroup(context.groupId);
+    await requireModule(groupId, "tasks");
+    await requireRole(user, groupId, LEADER_ROLES);
+    const windowDays = Math.min(Math.max(days ?? 30, 1), 365);
+    const since = new Date(Date.now() - windowDays * DAY_MS);
+    const db = getDb();
+    const [memberRows, claimedRows, responsibleRows, completedRows] = await Promise.all([
+      db
+        .select({ user: users })
+        .from(memberships)
+        .innerJoin(users, eq(memberships.userId, users.id))
+        .where(and(eq(memberships.groupId, groupId), eq(memberships.status, "active"))),
+      db
+        .select({ userId: userTasks.userId, task: tasks })
+        .from(userTasks)
+        .innerJoin(tasks, eq(userTasks.taskId, tasks.id))
+        .where(eq(tasks.groupId, groupId)),
+      db
+        .select({ userId: taskResponsible.userId, task: tasks })
+        .from(taskResponsible)
+        .innerJoin(tasks, eq(taskResponsible.taskId, tasks.id))
+        .where(eq(tasks.groupId, groupId)),
+      db
+        .select({ userId: tasks.completedByUserId, completedAt: tasks.completedAt })
+        .from(tasks)
+        .where(
+          and(
+            eq(tasks.groupId, groupId),
+            gte(tasks.completedAt, since),
+          ),
+        ),
+    ]);
+    const openByUser = new Map<string, Set<string>>();
+    for (const row of [...claimedRows, ...responsibleRows]) {
+      if (!isTaskOpen(row.task)) {
+        continue;
+      }
+      const set = openByUser.get(row.userId) ?? new Set<string>();
+      set.add(row.task.id);
+      openByUser.set(row.userId, set);
+    }
+    const completedByUser = new Map<string, { count: number; last: Date | null }>();
+    for (const row of completedRows) {
+      if (!row.userId) {
+        continue;
+      }
+      const entry = completedByUser.get(row.userId) ?? { count: 0, last: null };
+      entry.count += 1;
+      if (row.completedAt && (!entry.last || row.completedAt > entry.last)) {
+        entry.last = row.completedAt;
+      }
+      completedByUser.set(row.userId, entry);
+    }
+    return memberRows
+      .map(({ user: member }) => {
+        const done = completedByUser.get(member.id);
+        return {
+          user: mapUser(member),
+          openAssigned: openByUser.get(member.id)?.size ?? 0,
+          completed: done?.count ?? 0,
+          availability: member.taskAvailability,
+          lastCompletedAt: dateString(done?.last ?? null),
+        };
+      })
+      .sort(
+        (a, b) =>
+          b.completed - a.completed ||
+          b.openAssigned - a.openAssigned ||
+          a.user.displayName.localeCompare(b.user.displayName),
+      );
+  },
+  reportPage: async (
+    _parent: unknown,
+    { slug }: { slug: string },
+    context: GraphQLContext,
+  ) => {
+    const group = await findGroupBySlug(slug);
+    if (!group || group.status !== "active") {
+      return null;
+    }
+    const isMember = context.user
+      ? isPlatformAdmin(context.user.email) ||
+        (await hasActiveMembership(context.user._id, group.id))
+      : false;
+    return {
+      groupName: group.name,
+      slug: group.slug,
+      publicReportsEnabled: group.publicReportsEnabled,
+      requireMemberReportApproval: group.requireMemberReportApproval,
+      tasksEnabled: isModuleEnabled(group.enabledModules, "tasks"),
+      signedIn: Boolean(context.user),
+      isMember,
+    };
+  },
+  pendingReports: async (_parent: unknown, _args: unknown, context: GraphQLContext) => {
+    const user = requireUser(context.user);
+    const groupId = requireGroup(context.groupId);
+    await requireModule(groupId, "tasks");
+    await requireRole(user, groupId, LEADER_ROLES);
+    const rows = await getDb()
+      .select()
+      .from(reports)
+      .where(and(eq(reports.groupId, groupId), eq(reports.status, "pending")))
+      .orderBy(desc(reports.createdAt));
+    return Promise.all(rows.map(mapReport));
+  },
+};
+
+const extraMutations = {
+  submitReport: async (
+    _parent: unknown,
+    {
+      report,
+    }: {
+      report: {
+        groupSlug: string;
+        kind: string;
+        title: string;
+        description?: string | null;
+        location?: string | null;
+        reporterName?: string | null;
+        reporterContact?: string | null;
+        assignToMe?: boolean | null;
+        website?: string | null;
+      };
+    },
+    context: GraphQLContext,
+  ) => {
+    // Honeypot: real people never fill the hidden "website" field.
+    if (report.website && report.website.trim() !== "") {
+      return { status: "pending", message: "Thanks, your report was received.", task: null };
+    }
+    const kind = REPORT_KINDS.find((value) => value === report.kind);
+    if (!kind) {
+      throw new GraphQLError("Choose fault or idea");
+    }
+    const title = cleanText(report.title, 120);
+    if (!title || title.length < 3) {
+      throw new GraphQLError("Please add a short title (3+ characters)");
+    }
+    const description = cleanMultiline(report.description, 2000);
+    const location = cleanText(report.location, 120);
+    const reporterName = cleanText(report.reporterName, 80);
+    const reporterContact = cleanText(report.reporterContact, 120);
+
+    const group = await findGroupBySlug(report.groupSlug);
+    if (!group || group.status !== "active") {
+      throw new GraphQLError("Group not found");
+    }
+    if (!isModuleEnabled(group.enabledModules, "tasks")) {
+      throw new GraphQLError("This group is not taking reports right now");
+    }
+
+    const db = getDb();
+    const user = context.user;
+    const isMember = user
+      ? isPlatformAdmin(user.email) || (await hasActiveMembership(user._id, group.id))
+      : false;
+
+    if (!isMember) {
+      if (!group.publicReportsEnabled) {
+        throw new GraphQLError("This group is not taking public reports right now");
+      }
+      // Light flood control for an unauthenticated form.
+      const [recent] = await db
+        .select({ value: count() })
+        .from(reports)
+        .where(
+          and(
+            eq(reports.groupId, group.id),
+            gte(reports.createdAt, new Date(Date.now() - 10 * 60 * 1000)),
+          ),
+        );
+      if (Number(recent?.value ?? 0) >= 30) {
+        throw new GraphQLError("Lots of reports are coming in. Please try again shortly.");
+      }
+    }
+
+    const needsApproval = !isMember || group.requireMemberReportApproval;
+    if (needsApproval) {
+      await db.insert(reports).values({
+        groupId: group.id,
+        kind,
+        title,
+        description,
+        location,
+        reporterName: reporterName ?? (user ? `${user.firstName} ${user.lastName}`.trim() : null),
+        reporterContact: reporterContact ?? (user ? user.email : null),
+        reporterUserId: user?._id ?? null,
+        assignToReporter: Boolean(isMember && report.assignToMe),
+        status: "pending",
+      });
+      return {
+        status: "pending",
+        message: `Thanks! A leader at ${group.name} will review it shortly.`,
+        task: null,
+      };
+    }
+
+    // Signed-in member, auto-accepted. Reports carry no required skills, so the
+    // reporter always "has the skills" and is assigned unless they opted out.
+    const assigneeId = report.assignToMe === false ? null : user!._id;
+    const created = await createTaskFromReport(
+      { groupId: group.id, kind, title, description, location },
+      user!._id,
+      assigneeId,
+    );
+    await db.insert(reports).values({
+      groupId: group.id,
+      kind,
+      title,
+      description,
+      location,
+      reporterUserId: user!._id,
+      assignToReporter: Boolean(assigneeId),
+      status: "approved",
+      taskId: created.id,
+      reviewedAt: new Date(),
+    });
+    return {
+      status: "created",
+      message: assigneeId
+        ? "Added to your tasks. You can hand it back any time."
+        : "Added to the group's open tasks.",
+      task: await mapTask(created),
+    };
+  },
+  approveReport: async (
+    _parent: unknown,
+    { reportId }: { reportId: string },
+    context: GraphQLContext,
+  ) => {
+    const user = requireUser(context.user);
+    const groupId = requireGroup(context.groupId);
+    await requireModule(groupId, "tasks");
+    await requireRole(user, groupId, LEADER_ROLES);
+    const report = await loadPendingReport(reportId, groupId);
+    let assigneeId: string | null = null;
+    if (report.assignToReporter && report.reporterUserId) {
+      assigneeId = (await hasActiveMembership(report.reporterUserId, groupId))
+        ? report.reporterUserId
+        : null;
+    }
+    const created = await createTaskFromReport(
+      report,
+      report.reporterUserId ?? user._id,
+      assigneeId,
+    );
+    const [updated] = await getDb()
+      .update(reports)
+      .set({
+        status: "approved",
+        taskId: created.id,
+        reviewedByUserId: user._id,
+        reviewedAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(eq(reports.id, report.id))
+      .returning();
+    return mapReport(updated);
+  },
+  rejectReport: async (
+    _parent: unknown,
+    { reportId }: { reportId: string },
+    context: GraphQLContext,
+  ) => {
+    const user = requireUser(context.user);
+    const groupId = requireGroup(context.groupId);
+    await requireModule(groupId, "tasks");
+    await requireRole(user, groupId, LEADER_ROLES);
+    const report = await loadPendingReport(reportId, groupId);
+    const [updated] = await getDb()
+      .update(reports)
+      .set({
+        status: "rejected",
+        reviewedByUserId: user._id,
+        reviewedAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(eq(reports.id, report.id))
+      .returning();
+    return mapReport(updated);
+  },
+  updateGroupReportSettings: async (
+    _parent: unknown,
+    {
+      settings,
+    }: {
+      settings: {
+        publicReportsEnabled?: boolean | null;
+        requireMemberReportApproval?: boolean | null;
+      };
+    },
+    context: GraphQLContext,
+  ) => {
+    const user = requireUser(context.user);
+    const groupId = requireGroup(context.groupId);
+    await requireRole(user, groupId, MODULE_SETTINGS_ROLES);
+    const patch: Partial<typeof groups.$inferInsert> = { updatedAt: new Date() };
+    if (typeof settings.publicReportsEnabled === "boolean") {
+      patch.publicReportsEnabled = settings.publicReportsEnabled;
+    }
+    if (typeof settings.requireMemberReportApproval === "boolean") {
+      patch.requireMemberReportApproval = settings.requireMemberReportApproval;
+    }
+    const [updated] = await getDb()
+      .update(groups)
+      .set(patch)
+      .where(eq(groups.id, groupId))
+      .returning();
+    return updated ? mapGroup(updated) : null;
+  },
+};
+
 export const resolvers = {
   User: {
     _id: (parent: { id?: string; _id?: string }) => parent._id ?? parent.id,
@@ -1355,6 +2075,7 @@ export const resolvers = {
     },
   },
   Query: {
+    ...extraQueries,
     publicGroup: async (_parent: unknown, { slug }: { slug: string }) => {
       const group = await findGroupBySlug(slug);
       if (!group) {
@@ -1523,66 +2244,9 @@ export const resolvers = {
       if (limit == null || limit <= 0) {
         return [];
       }
-
-      const [matching, unskilled, userUnitIdList, viewAll] = await Promise.all([
-        skillIds.length === 0
-          ? Promise.resolve([] as Array<{ task: TaskRow }>)
-          : db
-              .select({ task: tasks })
-              .from(taskSkills)
-              .innerJoin(tasks, eq(taskSkills.taskId, tasks.id))
-              .where(
-                and(eq(tasks.groupId, groupId), inArray(taskSkills.skillId, skillIds)),
-              ),
-        db
-          .select({ task: tasks })
-          .from(tasks)
-          .leftJoin(taskSkills, eq(tasks.id, taskSkills.taskId))
-          .where(and(eq(tasks.groupId, groupId), isNull(taskSkills.taskId))),
-        loadUserUnitIds(targetId, groupId),
-        canViewAllUnitBuckets(user, groupId),
-      ]);
-
-      const unique = new Map<string, TaskRow>();
-      const skillMatchedIds = new Set<string>();
-      for (const { task } of matching) {
-        unique.set(task.id, task);
-        skillMatchedIds.add(task.id);
-      }
-      for (const { task } of unskilled) {
-        unique.set(task.id, task);
-      }
-
-      const candidateIds = [...unique.keys()];
-      if (candidateIds.length === 0) {
-        return [];
-      }
-
-      const [claimedRows, responsibleRows, unitIdsByTask] = await Promise.all([
-        db
-          .select({ taskId: userTasks.taskId })
-          .from(userTasks)
-          .where(inArray(userTasks.taskId, candidateIds)),
-        db
-          .select({ taskId: taskResponsible.taskId })
-          .from(taskResponsible)
-          .where(inArray(taskResponsible.taskId, candidateIds)),
-        loadUnitIdsByTaskIds(candidateIds),
-      ]);
-      const takenIds = new Set([
-        ...claimedRows.map((row) => row.taskId),
-        ...responsibleRows.map((row) => row.taskId),
-      ]);
-      const filled = pickSuggestedTasks({
-        candidates: [...unique.values()],
-        skillMatchedIds,
-        takenIds,
-        unitIdsByTask,
-        userUnitIds: new Set(userUnitIdList),
-        viewAll,
-        limit,
-      });
-      return mapTasks(filled);
+      return mapTasks(
+        await suggestTaskRowsForGroup(user, targetId, groupId, skillIds, limit),
+      );
     },
     members: async (
       _parent: unknown,
@@ -1866,6 +2530,7 @@ export const resolvers = {
           canManageMembers: platformAdmin,
           canManageGroupModules: platformAdmin,
           canViewAllUnitBuckets: platformAdmin,
+          canReviewReports: platformAdmin,
           isPlatformAdmin: platformAdmin,
         };
       }
@@ -1878,6 +2543,7 @@ export const resolvers = {
         canManageMembers: hasAnyRole(userRoles, GROUP_ADMIN_ROLES),
         canManageGroupModules: hasAnyRole(userRoles, MODULE_SETTINGS_ROLES),
         canViewAllUnitBuckets: await canViewAllUnitBuckets(user, context.groupId),
+        canReviewReports: hasAnyRole(userRoles, LEADER_ROLES),
         isPlatformAdmin: platformAdmin,
       };
     },
@@ -1981,6 +2647,7 @@ export const resolvers = {
     },
   },
   Mutation: {
+    ...extraMutations,
     addUser: async (
       _parent: unknown,
       { user }: { user: { firstName: string; lastName: string; email: string; password: string } },
@@ -2333,19 +3000,17 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       const user = requireUser(context.user);
-      const groupId = requireGroup(context.groupId);
-      await requireModule(groupId, "tasks");
+      const existingTask = await loadTaskForMember(user, taskId);
+      if (!existingTask) {
+        throw new GraphQLError("Task not found");
+      }
       const targetId = userId || user._id;
       if (targetId !== user._id) {
-        await requireRole(user, context.groupId, LEADER_ROLES);
+        await requireRole(user, existingTask.groupId, LEADER_ROLES);
+        await requireActiveGroupMemberIds(existingTask.groupId, [targetId]);
       }
       const db = getDb();
-      const [existingTask] = await db
-        .select()
-        .from(tasks)
-        .where(and(eq(tasks.id, taskId), eq(tasks.groupId, groupId)))
-        .limit(1);
-      if (existingTask && isWishlistStatus(existingTask.status)) {
+      if (isWishlistStatus(existingTask.status)) {
         await db
           .update(tasks)
           .set({ status: TASK_STATUS.toDo, updatedAt: new Date() })
@@ -2356,7 +3021,7 @@ export const resolvers = {
         .values({ userId: targetId, taskId })
         .onConflictDoNothing();
       const [row] = await db.select().from(users).where(eq(users.id, targetId));
-      return row ? hydrateUser(row, context.groupId) : null;
+      return row ? mapUser(row) : null;
     },
     removeUserFromTask: async (
       _parent: unknown,
@@ -2364,18 +3029,29 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       const user = requireUser(context.user);
-      const groupId = requireGroup(context.groupId);
-      await requireModule(groupId, "tasks");
+      const existingTask = await loadTaskForMember(user, taskId);
+      if (!existingTask) {
+        throw new GraphQLError("Task not found");
+      }
       const targetId = userId || user._id;
       if (targetId !== user._id) {
-        await requireRole(user, context.groupId, LEADER_ROLES);
+        await requireRole(user, existingTask.groupId, LEADER_ROLES);
       }
       const db = getDb();
-      await db
-        .delete(userTasks)
-        .where(and(eq(userTasks.userId, targetId), eq(userTasks.taskId, taskId)));
+      // Unassigning drops both the claim and any "responsible" naming, so the
+      // task goes back to the general pool.
+      await Promise.all([
+        db
+          .delete(userTasks)
+          .where(and(eq(userTasks.userId, targetId), eq(userTasks.taskId, taskId))),
+        db
+          .delete(taskResponsible)
+          .where(
+            and(eq(taskResponsible.userId, targetId), eq(taskResponsible.taskId, taskId)),
+          ),
+      ]);
       const [row] = await db.select().from(users).where(eq(users.id, targetId));
-      return row ? hydrateUser(row, context.groupId) : null;
+      return row ? mapUser(row) : null;
     },
     addBoardPost: async (
       _parent: unknown,
@@ -2794,6 +3470,10 @@ export const resolvers = {
           duration: taskData.duration,
           priority: taskData.priority,
           ...(parentTaskId !== undefined ? { parentTaskId } : {}),
+          ...(taskData.status !== undefined &&
+          taskData.status !== existingTask.status
+            ? completionFields(taskData.status, user._id)
+            : {}),
           updatedAt: new Date(),
         })
         .where(and(eq(tasks.id, taskId), eq(tasks.groupId, groupId)))
@@ -2824,26 +3504,30 @@ export const resolvers = {
       context: GraphQLContext,
     ) => {
       const user = requireUser(context.user);
-      const groupId = requireGroup(context.groupId);
-      await requireModule(groupId, "tasks");
-      const db = getDb();
-      const [existingTask] = await db
-        .select()
-        .from(tasks)
-        .where(and(eq(tasks.id, taskId), eq(tasks.groupId, groupId)))
-        .limit(1);
+      if (!isTaskStatus(status)) {
+        throw new GraphQLError("Unknown task status");
+      }
+      const existingTask = await loadTaskForMember(user, taskId);
       if (!existingTask) {
         return null;
       }
       await requireOwnerOrRole(
         user,
-        groupId,
+        existingTask.groupId,
         await loadTaskOwnerIds(existingTask),
         LEADER_ROLES,
       );
+      const db = getDb();
+      const wasComplete = existingTask.status === TASK_STATUS.complete;
       const [updated] = await db
         .update(tasks)
-        .set({ status, updatedAt: new Date() })
+        .set({
+          status,
+          ...(wasComplete && status === TASK_STATUS.complete
+            ? {}
+            : completionFields(status, user._id)),
+          updatedAt: new Date(),
+        })
         .where(eq(tasks.id, taskId))
         .returning();
       return updated ? mapTask(updated) : null;
