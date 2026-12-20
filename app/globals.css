@@ -4860,3 +4860,156 @@ html body .merge-steps .merge-sources.ui.dropdown {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---- Task progress log ---------------------------------------------------- */
+
+.progress-log {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.progress-log-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.progress-log-head h3 {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--ink);
+}
+
+.progress-figure {
+  font-weight: 700;
+  color: var(--ok);
+  font-variant-numeric: tabular-nums;
+}
+
+.progress-track {
+  display: block;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+  margin-bottom: 0.9rem;
+}
+
+.progress-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ok);
+  transition: width 0.4s ease;
+}
+
+.progress-track.is-thin {
+  height: 4px;
+  margin: 0;
+  flex: 1;
+}
+
+.progress-compose {
+  display: grid;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.progress-compose textarea {
+  resize: vertical;
+  min-height: 3.2rem;
+}
+
+.progress-compose-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.progress-compose-row .choice-chips {
+  margin: 0;
+}
+
+.progress-entries {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.85rem;
+}
+
+.progress-entry {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 0.6rem;
+  align-items: start;
+  position: relative;
+}
+
+/* A faint line joining the avatars makes it read as a timeline. */
+.progress-entry:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 11px;
+  top: 28px;
+  bottom: -0.85rem;
+  width: 2px;
+  background: var(--line);
+}
+
+.progress-entry-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  font-size: 0.85rem;
+}
+
+.progress-entry-meta strong {
+  color: var(--ink);
+}
+
+.progress-entry-meta time {
+  color: var(--muted);
+}
+
+.progress-entry-body p {
+  margin: 0.15rem 0 0;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.progress-entry .icon-btn {
+  opacity: 0.55;
+}
+
+.progress-entry .icon-btn:hover,
+.progress-entry .icon-btn:focus-visible {
+  opacity: 1;
+}
+
+.pill-progress {
+  background: #e7f5ee;
+  color: var(--ok);
+}
+
+.task-card-progress {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+  max-width: 16rem;
+}
+
+.task-card-progress-figure {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--ok);
+  font-variant-numeric: tabular-nums;
+}

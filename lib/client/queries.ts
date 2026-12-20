@@ -87,6 +87,7 @@ export const QUERY_SINGLE_TASK = gql`
   query SingleTask($taskId: ID!) {
     singleTask(taskId: $taskId) {
       _id
+      progress
       name
       requiredSkills {
         _id
@@ -448,6 +449,7 @@ export const QUERY_UNITS = gql`
 `;
 
 const UNIT_BUCKET_TASK_FIELDS = `
+  progress
   _id
   description
   dueDate
@@ -528,6 +530,7 @@ export const QUERY_SINGLE_MEMBER = gql`
 
 const MY_WORK_TASK_FIELDS = `
   _id
+  progress
   name
   description
   dueDate
@@ -698,6 +701,27 @@ export const QUERY_ADMIN_APP_FEEDBACK_COUNTS = gql`
   query AdminAppFeedbackCounts {
     adminAppFeedbackCounts {
       new
+    }
+  }
+`;
+
+export const QUERY_TASK_PROGRESS_LOG = gql`
+  query TaskProgressLog($taskId: ID!) {
+    taskProgressLog(taskId: $taskId) {
+      taskId
+      progress
+      canPost
+      entries {
+        _id
+        note
+        progress
+        createdAt
+        canDelete
+        author {
+          _id
+          displayName
+        }
+      }
     }
   }
 `;

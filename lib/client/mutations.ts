@@ -652,3 +652,17 @@ export const UPDATE_APP_FEEDBACK = gql`
     }
   }
 `;
+
+export const ADD_TASK_UPDATE = gql`
+  mutation AddTaskUpdate($taskId: ID!, $note: String!, $progress: Int) {
+    addTaskUpdate(taskId: $taskId, note: $note, progress: $progress) {
+      _id
+    }
+  }
+`;
+
+export const DELETE_TASK_UPDATE = gql`
+  mutation DeleteTaskUpdate($updateId: ID!) {
+    deleteTaskUpdate(updateId: $updateId)
+  }
+`;

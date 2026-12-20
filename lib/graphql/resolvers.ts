@@ -1,5 +1,6 @@
 import { normaliseLogoUrl } from "@/lib/logoUrl";
-import { and, asc, count, desc, eq, gte, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { PROGRESS_NOTE_MAX, normaliseProgress, normaliseProgressNote } from "@/lib/taskProgress";
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { GraphQLError } from "graphql";
 import { clerkClient } from "@clerk/nextjs/server";
@@ -69,6 +70,7 @@ import {
   userGuardians,
   userSkills,
   userTasks,
+  taskUpdates,
   users,
 } from "@/db/schema";
 import { dateString, mapUser, toDate, type UserRow } from "@/lib/graphql/mappers";
@@ -1205,6 +1207,72 @@ async function mapUnitBucket(
  * Load a task the user may act on in ANY group they belong to (not only the
  * active-group cookie), so "My tasks" can span every organisation.
  */
+
+// ---- Task progress log ----------------------------------------------------
+
+/** People on a task (picked it up or named on it) may log progress; leaders too. */
+async function canLogTaskProgress(
+  user: NonNullable<GraphQLContext["user"]>,
+  task: TaskRow,
+): Promise<boolean> {
+  const db = getDb();
+  const [claimed, named] = await Promise.all([
+    db
+      .select({ userId: userTasks.userId })
+      .from(userTasks)
+      .where(and(eq(userTasks.taskId, task.id), eq(userTasks.userId, user._id)))
+      .limit(1),
+    db
+      .select({ userId: taskResponsible.userId })
+      .from(taskResponsible)
+      .where(and(eq(taskResponsible.taskId, task.id), eq(taskResponsible.userId, user._id)))
+      .limit(1),
+  ]);
+  if (claimed.length > 0 || named.length > 0) {
+    return true;
+  }
+  return isTaskLeader(user, task.groupId);
+}
+
+async function isTaskLeader(user: NonNullable<GraphQLContext["user"]>, groupId: string) {
+  try {
+    await requireRole(user, groupId, LEADER_ROLES);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Copy the newest logged figure onto the task (null when none is left). */
+async function syncTaskProgress(taskId: string) {
+  const db = getDb();
+  const [latest] = await db
+    .select({ progress: taskUpdates.progress })
+    .from(taskUpdates)
+    .where(and(eq(taskUpdates.taskId, taskId), isNotNull(taskUpdates.progress)))
+    .orderBy(desc(taskUpdates.createdAt))
+    .limit(1);
+  await db
+    .update(tasks)
+    .set({ progress: latest?.progress ?? null })
+    .where(eq(tasks.id, taskId));
+}
+
+function mapTaskUpdate(
+  row: typeof taskUpdates.$inferSelect,
+  author: typeof users.$inferSelect | null,
+  canDelete: boolean,
+) {
+  return {
+    _id: row.id,
+    note: row.note,
+    progress: row.progress,
+    createdAt: row.createdAt.toISOString(),
+    author: author ? mapUser(author) : null,
+    canDelete,
+  };
+}
+
 async function loadTaskForMember(
   user: NonNullable<GraphQLContext["user"]>,
   taskId: string,
@@ -2679,6 +2747,36 @@ export const resolvers = {
         { name: "Rovers", value: String(bySection.get("ROVER") ?? 0) },
       ];
     },
+    taskProgressLog: async (
+      _parent: unknown,
+      { taskId }: { taskId: string },
+      context: GraphQLContext,
+    ) => {
+      const user = requireUser(context.user);
+      const task = await loadTaskForMember(user, taskId);
+      if (!task) {
+        throw new GraphQLError("Task not found");
+      }
+      const [rows, canPost, leader] = await Promise.all([
+        getDb()
+          .select({ update: taskUpdates, author: users })
+          .from(taskUpdates)
+          .leftJoin(users, eq(taskUpdates.userId, users.id))
+          .where(eq(taskUpdates.taskId, task.id))
+          .orderBy(desc(taskUpdates.createdAt))
+          .limit(100),
+        canLogTaskProgress(user, task),
+        isTaskLeader(user, task.groupId),
+      ]);
+      return {
+        taskId: task.id,
+        progress: task.progress,
+        canPost,
+        entries: rows.map(({ update, author }) =>
+          mapTaskUpdate(update, author, leader || update.userId === user._id),
+        ),
+      };
+    },
     singleTask: async (
       _parent: unknown,
       { taskId }: { taskId: string },
@@ -3758,6 +3856,74 @@ export const resolvers = {
       await setTaskResponsible(taskId, taskData.responsible);
       await setTaskUnits(taskId, groupId, taskData.units);
       return mapTask(updated);
+    },
+    addTaskUpdate: async (
+      _parent: unknown,
+      { taskId, note, progress }: { taskId: string; note: string; progress?: number | null },
+      context: GraphQLContext,
+    ) => {
+      const user = requireUser(context.user);
+      const task = await loadTaskForMember(user, taskId);
+      if (!task) {
+        throw new GraphQLError("Task not found");
+      }
+      if (!(await canLogTaskProgress(user, task))) {
+        throw AuthenticationError;
+      }
+      const cleanNote = normaliseProgressNote(note);
+      if (!cleanNote) {
+        throw new GraphQLError(`Write a short update (up to ${PROGRESS_NOTE_MAX} characters).`);
+      }
+      const cleanProgress = normaliseProgress(progress);
+      if (cleanProgress === undefined) {
+        throw new GraphQLError("Progress must be between 0 and 100.");
+      }
+      const db = getDb();
+      const [row] = await db
+        .insert(taskUpdates)
+        .values({ taskId: task.id, userId: user._id, note: cleanNote, progress: cleanProgress })
+        .returning();
+      // Logging progress on something not started yet means it has started.
+      const startNow = task.status === TASK_STATUS.toDo || isWishlistStatus(task.status);
+      if (cleanProgress !== null || startNow) {
+        await db
+          .update(tasks)
+          .set({
+            ...(cleanProgress !== null ? { progress: cleanProgress } : {}),
+            ...(startNow ? { status: TASK_STATUS.inProgress } : {}),
+            updatedAt: new Date(),
+          })
+          .where(eq(tasks.id, task.id));
+      }
+      const [author] = await db.select().from(users).where(eq(users.id, user._id));
+      return mapTaskUpdate(row, author ?? null, true);
+    },
+    deleteTaskUpdate: async (
+      _parent: unknown,
+      { updateId }: { updateId: string },
+      context: GraphQLContext,
+    ) => {
+      const user = requireUser(context.user);
+      requireUuid(updateId, "updateId");
+      const db = getDb();
+      const [row] = await db
+        .select()
+        .from(taskUpdates)
+        .where(eq(taskUpdates.id, updateId))
+        .limit(1);
+      if (!row) {
+        return false;
+      }
+      const task = await loadTaskForMember(user, row.taskId);
+      if (!task) {
+        return false;
+      }
+      if (row.userId !== user._id && !(await isTaskLeader(user, task.groupId))) {
+        throw AuthenticationError;
+      }
+      await db.delete(taskUpdates).where(eq(taskUpdates.id, row.id));
+      await syncTaskProgress(task.id);
+      return true;
     },
     setTaskStatus: async (
       _parent: unknown,

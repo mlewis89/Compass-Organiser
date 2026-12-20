@@ -46,6 +46,23 @@ export type Task = {
   completedAt?: string | null;
   origin?: string | null;
   group?: { _id: string; name: string; slug: string } | null;
+  progress?: number | null;
+};
+
+export type TaskUpdate = {
+  _id: string;
+  note: string;
+  progress?: number | null;
+  createdAt: string;
+  author?: UserSummary | null;
+  canDelete: boolean;
+};
+
+export type TaskProgressLog = {
+  taskId: string;
+  progress?: number | null;
+  canPost: boolean;
+  entries: TaskUpdate[];
 };
 
 export type MyTaskStats = {

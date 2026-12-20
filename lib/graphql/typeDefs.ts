@@ -184,6 +184,23 @@ export const typeDefs = `#graphql
     completedAt: String
     origin: String
     group: TaskGroup
+    progress: Int
+  }
+
+  type TaskUpdate {
+    _id: ID!
+    note: String!
+    progress: Int
+    createdAt: String!
+    author: User
+    canDelete: Boolean!
+  }
+
+  type TaskProgressLog {
+    taskId: ID!
+    progress: Int
+    canPost: Boolean!
+    entries: [TaskUpdate!]!
   }
 
   type TaskGroup {
@@ -435,6 +452,7 @@ export const typeDefs = `#graphql
     suggestedTasks(numberOfTasks: Int, userSkills: [updateSkill], userId: ID): [Task]
     tasks: [Task]
     singleTask(taskId: ID!): Task
+    taskProgressLog(taskId: ID!): TaskProgressLog!
     units: [Unit]
     singleUnit(unitId: ID!): Unit
     unitBuckets: [UnitBucket!]!
@@ -495,6 +513,8 @@ export const typeDefs = `#graphql
     updateTask(taskId: ID!, taskData: updateTask!): Task
     deleteTask(taskId: ID!): Task
     setTaskStatus(taskId: ID!, status: String!): Task
+    addTaskUpdate(taskId: ID!, note: String!, progress: Int): TaskUpdate!
+    deleteTaskUpdate(updateId: ID!): Boolean!
     setTaskUnits(taskId: ID!, unitIds: [ID!]!): Task
     addUnit(unit: createUnitInput!): Unit
     updateUnit(unitId: ID!, unit: updateUnit!): Unit

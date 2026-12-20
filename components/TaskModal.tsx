@@ -26,6 +26,7 @@ import { isCompleteStatus, TASK_STATUS, TASK_STATUS_OPTIONS } from "@/lib/taskSt
 import { usePermissions } from "@/lib/client/usePermissions";
 import { DURATION_CHOICES, PRIORITY_CHOICES, priorityLabel } from "@/lib/client/taskChoices";
 import ConfirmDialog from "@/components/ConfirmDialog";
+import TaskProgressLog from "@/components/TaskProgressLog";
 import PeopleUnitsSelect from "@/components/PeopleUnitsSelect";
 import SkillPicker from "@/components/SkillPicker";
 import { Avatar } from "@/components/ui/Panel";
@@ -575,6 +576,9 @@ export default function TaskModal({
             </dl>
             {taskData.createdBy?.displayName ? (
               <p className="sheet-foot-note">Added by {taskData.createdBy.displayName}</p>
+            ) : null}
+            {taskData._id && !taskData.isStub ? (
+              <TaskProgressLog taskId={taskData._id} done={done} meId={me} />
             ) : null}
 
             <div className="sheet-actions">

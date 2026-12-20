@@ -65,11 +65,12 @@ export default function TaskCard({
 }: Props) {
   const done = isCompleteStatus(task.status) || completing;
   const due = done ? null : dueLabel(task.dueDate);
+  const showProgress = !done && typeof task.progress === "number" && task.progress > 0;
   const meta = [
     showGroup ? task.group?.name : null,
     task.parent?.name ? `in ${task.parent.name}` : null,
     durationLabel(task.duration),
-    task.status === "inProgress" ? "In progress" : null,
+    task.status === "inProgress" && !showProgress ? "In progress" : null,
     task.status === "wishlist" ? "Wishlist" : null,
   ].filter(Boolean);
 
@@ -97,6 +98,14 @@ export default function TaskCard({
             ) : null}
             {task.origin === "report" ? <span className="task-tag">Reported</span> : null}
             {meta.join(" · ")}
+          </span>
+        ) : null}
+        {showProgress ? (
+          <span className="task-card-progress" aria-label={`${task.progress}% done`}>
+            <span className="progress-track is-thin">
+              <span style={{ width: `${task.progress}%` }} />
+            </span>
+            <span className="task-card-progress-figure">{task.progress}%</span>
           </span>
         ) : null}
       </button>

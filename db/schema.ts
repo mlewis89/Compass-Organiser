@@ -195,6 +195,8 @@ export const tasks = pgTable("tasks", {
   }),
   /** "report" when the task came from a QR fault/idea report. */
   origin: text("origin"),
+  /** Latest 0–100 progress someone logged; null until anyone does. */
+  progress: integer("progress"),
   ...timestamps,
 }, (table) => [
   index("tasks_group_idx").on(table.groupId),
@@ -272,6 +274,24 @@ export const userTasks = pgTable("user_tasks", {
 }, (table) => [
   primaryKey({ columns: [table.userId, table.taskId] }),
   index("user_tasks_task_idx").on(table.taskId),
+]);
+
+/**
+ * Progress log on a task: short notes from the people doing it, each with an
+ * optional 0–100 "how far along" figure. The newest figure is copied onto
+ * tasks.progress so lists can show it without loading the log.
+ */
+export const taskUpdates = pgTable("task_updates", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  taskId: uuid("task_id")
+    .notNull()
+    .references(() => tasks.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  note: text("note").notNull(),
+  progress: integer("progress"),
+  ...timestamps,
+}, (table) => [
+  index("task_updates_task_idx").on(table.taskId, table.createdAt),
 ]);
 
 /**
