@@ -19,12 +19,28 @@ test("baseline security headers apply to every route", async () => {
   assert.ok(headersFn);
 
   const groups = await headersFn();
-  assert.equal(groups.length, 1);
-  assert.equal(groups[0]?.source, "/:path*");
+  const everyRoute = groups.filter((group) => group.source === "/:path*");
+  assert.equal(everyRoute.length, 1);
 
   const actual: Record<string, string> = Object.fromEntries(
-    (groups[0]?.headers ?? []).map((header) => [header.key, header.value]),
+    (everyRoute[0]?.headers ?? []).map((header) => [header.key, header.value]),
   );
   assert.deepEqual(actual, expected);
   assert.equal("Content-Security-Policy" in actual, false);
+
+  // Other rules may only add caching hints for PWA assets, never loosen security headers.
+  for (const group of groups.filter((g) => g.source !== "/:path*")) {
+    assert.ok(["/sw.js", "/icons/:path*"].includes(group.source), group.source);
+    for (const header of group.headers) {
+      assert.ok(!(header.key in expected), `${group.source} overrides ${header.key}`);
+    }
+  }
+});
+
+test("service worker is never served stale", async () => {
+  const groups = await nextConfig.headers!();
+  const sw = groups.find((group) => group.source === "/sw.js");
+  assert.ok(sw);
+  const cache = sw.headers.find((header) => header.key === "Cache-Control")?.value ?? "";
+  assert.match(cache, /no-cache/);
 });

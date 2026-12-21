@@ -181,6 +181,142 @@ export const typeDefs = `#graphql
     parent: Task
     descendantCount: Int
     isStub: Boolean
+    completedAt: String
+    origin: String
+    group: TaskGroup
+    progress: Int
+  }
+
+  type TaskUpdate {
+    _id: ID!
+    note: String!
+    progress: Int
+    createdAt: String!
+    author: User
+    canDelete: Boolean!
+  }
+
+  type TaskProgressLog {
+    taskId: ID!
+    progress: Int
+    canPost: Boolean!
+    entries: [TaskUpdate!]!
+  }
+
+  type TaskGroup {
+    _id: ID!
+    name: String!
+    slug: String!
+  }
+
+  type MyTaskStats {
+    openCount: Int!
+    availability: Int!
+    overCapacity: Boolean!
+    completedLast7Days: Int!
+    completedLast30Days: Int!
+    completedTotal: Int!
+  }
+
+  type Contribution {
+    user: User!
+    openAssigned: Int!
+    completed: Int!
+    availability: Int!
+    lastCompletedAt: String
+  }
+
+  type ReportPage {
+    groupName: String!
+    slug: String!
+    publicReportsEnabled: Boolean!
+    requireMemberReportApproval: Boolean!
+    logoUrl: String
+    tasksEnabled: Boolean!
+    signedIn: Boolean!
+    isMember: Boolean!
+  }
+
+  type Report {
+    _id: ID!
+    kind: String!
+    title: String!
+    description: String
+    location: String
+    reporterName: String
+    reporterContact: String
+    reporter: User
+    assignToReporter: Boolean
+    status: String!
+    createdAt: String
+    task: Task
+  }
+
+  input submitReportInput {
+    groupSlug: String!
+    kind: String!
+    title: String!
+    description: String
+    location: String
+    reporterName: String
+    reporterContact: String
+    assignToMe: Boolean
+    website: String
+  }
+
+  type SubmitReportResult {
+    status: String!
+    message: String!
+    task: Task
+  }
+
+  type AppFeedback {
+    _id: ID!
+    kind: String!
+    title: String!
+    details: String
+    pageUrl: String
+    userAgent: String
+    status: String!
+    adminNote: String
+    createdAt: String
+    updatedAt: String
+    user: User
+    groupName: String
+  }
+
+  type AppFeedbackCounts {
+    new: Int!
+    planned: Int!
+    done: Int!
+    declined: Int!
+  }
+
+  input appFeedbackInput {
+    kind: String!
+    title: String!
+    details: String
+    pageUrl: String
+  }
+
+  "How the task made from an approved report should look. Anything left out keeps the default."
+  input approveReportInput {
+    name: String
+    description: String
+    dueDate: String
+    duration: Float
+    priority: Int
+    "Who does it. Leave out to use the reporter's offer; an empty list leaves it unassigned."
+    personIds: [ID!]
+    unitIds: [ID!]
+    skillIds: [ID!]
+  }
+
+  input groupReportSettingsInput {
+    publicReportsEnabled: Boolean
+    requireMemberReportApproval: Boolean
+    "Empty string removes the logo."
+    logoUrl: String
   }
 
   input updateTask {
@@ -246,6 +382,9 @@ export const typeDefs = `#graphql
     slug: String!
     status: String
     enabledModules: EnabledModules!
+    publicReportsEnabled: Boolean
+    requireMemberReportApproval: Boolean
+    logoUrl: String
   }
 
   type EnabledModules {
@@ -264,6 +403,7 @@ export const typeDefs = `#graphql
     canManageMembers: Boolean
     canManageGroupModules: Boolean
     canViewAllUnitBuckets: Boolean
+    canReviewReports: Boolean
     isPlatformAdmin: Boolean
   }
 
@@ -312,6 +452,7 @@ export const typeDefs = `#graphql
     suggestedTasks(numberOfTasks: Int, userSkills: [updateSkill], userId: ID): [Task]
     tasks: [Task]
     singleTask(taskId: ID!): Task
+    taskProgressLog(taskId: ID!): TaskProgressLog!
     units: [Unit]
     singleUnit(unitId: ID!): Unit
     unitBuckets: [UnitBucket!]!
@@ -331,6 +472,15 @@ export const typeDefs = `#graphql
     adminGroups: [AdminGroup]
     orphanedUsers: [User]
     adminGroupMembers(groupId: ID!): [User]
+    myTasks(includeCompleted: Boolean): [Task!]!
+    myTaskStats: MyTaskStats!
+    openTasksAllGroups(limit: Int, groupSlug: String): [Task!]!
+    contributions(days: Int): [Contribution!]!
+    reportPage(slug: String!): ReportPage
+    pendingReports: [Report!]!
+    myAppFeedback: [AppFeedback!]!
+    adminAppFeedback(status: String): [AppFeedback!]!
+    adminAppFeedbackCounts: AppFeedbackCounts!
   }
 
   type Mutation {
@@ -363,6 +513,8 @@ export const typeDefs = `#graphql
     updateTask(taskId: ID!, taskData: updateTask!): Task
     deleteTask(taskId: ID!): Task
     setTaskStatus(taskId: ID!, status: String!): Task
+    addTaskUpdate(taskId: ID!, note: String!, progress: Int): TaskUpdate!
+    deleteTaskUpdate(updateId: ID!): Boolean!
     setTaskUnits(taskId: ID!, unitIds: [ID!]!): Task
     addUnit(unit: createUnitInput!): Unit
     updateUnit(unitId: ID!, unit: updateUnit!): Unit
@@ -380,5 +532,11 @@ export const typeDefs = `#graphql
     updateGroupModules(modules: updateGroupModulesInput!): Group
     assignUserToGroup(userId: ID!, groupId: ID!, roleIds: [ID]): User
     removeUserFromGroup(userId: ID!, groupId: ID!): User
+    submitReport(report: submitReportInput!): SubmitReportResult!
+    approveReport(reportId: ID!, task: approveReportInput): Report
+    rejectReport(reportId: ID!): Report
+    updateGroupReportSettings(settings: groupReportSettingsInput!): Group
+    submitAppFeedback(feedback: appFeedbackInput!): AppFeedback!
+    updateAppFeedback(feedbackId: ID!, status: String, adminNote: String): AppFeedback!
   }
 `;

@@ -1,16 +1,11 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ApolloError, useMutation } from "@apollo/client";
-import {
-  Button,
-  Checkbox,
-  Form,
-  Header,
-  Message,
-  Segment,
-} from "semantic-ui-react";
+import { Message, Segment } from "semantic-ui-react";
+import { Panel } from "@/components/ui/Panel";
+import SwitchRow from "@/components/ui/SwitchRow";
 import { UPDATE_GROUP_MODULES } from "@/lib/client/mutations";
 import { QUERY_MY_GROUPS } from "@/lib/client/queries";
 import { useGroupModules } from "@/lib/client/useGroupModules";
@@ -26,22 +21,22 @@ const MODULE_OPTIONS: Array<{
   {
     key: "tasks",
     label: "Tasks",
-    description: "Task lists, assignments, and time availability. Also enables Skills.",
+    description: "Task lists, assignments, availability and skills.",
   },
   {
     key: "events",
     label: "Events",
-    description: "Group events calendar and attendance.",
+    description: "A calendar of group events with RSVPs.",
   },
   {
     key: "noticeBoard",
     label: "Notice board",
-    description: "Dashboard and public notice posts.",
+    description: "Notices on the dashboard and the public group page.",
   },
   {
     key: "memberStats",
     label: "Member stats",
-    description: "Section headcounts on the dashboard (Joeys, Cubs, Scouts, etc.).",
+    description: "How many members are in each section, on the dashboard.",
   },
 ];
 
@@ -162,48 +157,36 @@ export default function GroupModulesSettingsPage() {
   };
 
   return (
-    <Segment padded>
-      <Header as="h3">Modules</Header>
-      <p>
-        Choose which parts of Compass this group uses. Disabled modules are
-        hidden from everyone in the group and blocked in the API. Existing data
-        is kept but inaccessible until the module is turned back on.
+    <Panel title="Features">
+      <p className="work-muted">
+        Choose which parts of Compass this group uses. Turning one off hides it for everyone in the
+        group. Nothing is deleted, so you can turn it back on later.
       </p>
       {savedMessage ? <Message positive content={savedMessage} /> : null}
       {errorMessage ? <Message negative content={errorMessage} /> : null}
-      <Form
-        onSubmit={(event: FormEvent) => {
-          event.preventDefault();
-          void onSave();
-        }}
-      >
+      <div className="switch-list">
         {MODULE_OPTIONS.map((option) => (
-          <Form.Field key={option.key}>
-            <Checkbox
-              toggle
-              checked={draft[option.key]}
-              label={option.label}
-              onChange={(_event, data) =>
-                onToggle(option.key, Boolean(data.checked))
-              }
-            />
-            <p style={{ marginTop: "0.35rem", color: "#555" }}>
-              {option.description}
-            </p>
-          </Form.Field>
+          <SwitchRow
+            key={option.key}
+            label={option.label}
+            description={option.description}
+            checked={draft[option.key]}
+            onChange={(checked) => onToggle(option.key, checked)}
+          />
         ))}
-        <Button
-          primary
+      </div>
+      <div className="form-actions">
+        <button
           type="button"
-          loading={saving}
+          className="btn btn-primary"
           disabled={saving}
           onClick={() => {
             void onSave();
           }}
         >
-          Save
-        </Button>
-      </Form>
-    </Segment>
+          {saving ? "Saving…" : "Save changes"}
+        </button>
+      </div>
+    </Panel>
   );
 }

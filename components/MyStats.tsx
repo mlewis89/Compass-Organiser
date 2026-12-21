@@ -1,37 +1,35 @@
 "use client";
 
 import { useQuery } from "@apollo/client";
-import { Label, Segment, Statistic } from "semantic-ui-react";
 import { QUERY_ME_STATS } from "@/lib/client/queries";
+import { Panel, SkeletonRows } from "@/components/ui/Panel";
 
 type Stat = { name: string; value: string };
 
+/** Members per section, as a row of small stat tiles. */
 export default function MyStats() {
   const { loading, data } = useQuery<{ myStats: Stat[] }>(QUERY_ME_STATS);
+  const stats = data?.myStats ?? [];
+  const total = stats.reduce((sum, stat) => sum + Number(stat.value || 0), 0);
 
-  if (loading || !data?.myStats) {
-    return <p>Loading...</p>;
+  if (!loading && total === 0) {
+    return null;
   }
 
   return (
-    <Segment>
-      <Label attached="top">My Stats</Label>
-      {/*
-        Use the Statistic.Group / Statistic.Value / Statistic.Label compound
-        namespace instead of importing StatisticGroup/StatisticValue/StatisticLabel
-        directly from the barrel — direct imports of these "Group" style
-        sub-components hit a known semantic-ui-react circular-dependency bug in
-        production webpack builds ("Cannot access 'X' before initialization").
-        See https://github.com/Semantic-Org/Semantic-UI-React/issues/4507
-      */}
-      <Statistic.Group widths="five">
-        {data.myStats.map((stat) => (
-          <Statistic key={stat.name}>
-            <Statistic.Value>{stat.value}</Statistic.Value>
-            <Statistic.Label>{stat.name}</Statistic.Label>
-          </Statistic>
-        ))}
-      </Statistic.Group>
-    </Segment>
+    <Panel title="Members by section" badge={total ? <span className="work-chip">{total}</span> : null}>
+      {loading && !data ? (
+        <SkeletonRows count={1} />
+      ) : (
+        <div className="stat-tiles">
+          {stats.map((stat) => (
+            <div key={stat.name} className={Number(stat.value) ? "stat-tile" : "stat-tile is-zero"}>
+              <b>{stat.value}</b>
+              <span>{stat.name}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </Panel>
   );
 }

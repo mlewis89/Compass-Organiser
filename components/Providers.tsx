@@ -4,15 +4,18 @@ import { type ReactNode } from "react";
 import ApolloProviderWithAuth from "@/components/ApolloProviderWithAuth";
 import { CompassProvider } from "@/lib/client/CompassContext";
 import Nav from "@/components/Nav";
+import InstallPrompt from "@/components/InstallPrompt";
+import { ToastProvider } from "@/components/work/Toast";
 
 export default function Providers({ children }: { children: ReactNode }) {
   return (
     <ApolloProviderWithAuth>
       <CompassProvider>
-        <div className="min-100-vh bg-primary ui container">
+        <ToastProvider>
           <Nav />
-          {children}
-        </div>
+          <main className="app-main">{children}</main>
+          <InstallPrompt />
+        </ToastProvider>
       </CompassProvider>
     </ApolloProviderWithAuth>
   );

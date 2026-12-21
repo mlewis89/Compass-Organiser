@@ -114,20 +114,6 @@ export const ASSIGN_USER_TASK = gql`
     assignUserTask(taskId: $taskId) {
       _id
       displayName
-      myTasks {
-        _id
-        description
-        dueDate
-        duration
-        name
-        priority
-        status
-        parentTaskId
-        parent {
-          _id
-          name
-        }
-      }
     }
   }
 `;
@@ -137,20 +123,6 @@ export const REMOVE_USER_TASK = gql`
     removeUserFromTask(taskId: $taskId) {
       _id
       displayName
-      myTasks {
-        _id
-        name
-        status
-        priority
-        duration
-        dueDate
-        description
-        parentTaskId
-        parent {
-          _id
-          name
-        }
-      }
     }
   }
 `;
@@ -616,5 +588,81 @@ export const SET_UNIT_MEMBERS = gql`
         scoutName
       }
     }
+  }
+`;
+
+export const SUBMIT_REPORT = gql`
+  mutation SubmitReport($report: submitReportInput!) {
+    submitReport(report: $report) {
+      status
+      message
+      task {
+        _id
+        name
+      }
+    }
+  }
+`;
+
+export const APPROVE_REPORT = gql`
+  mutation ApproveReport($reportId: ID!, $task: approveReportInput) {
+    approveReport(reportId: $reportId, task: $task) {
+      _id
+      status
+    }
+  }
+`;
+
+export const REJECT_REPORT = gql`
+  mutation RejectReport($reportId: ID!) {
+    rejectReport(reportId: $reportId) {
+      _id
+      status
+    }
+  }
+`;
+
+export const UPDATE_GROUP_REPORT_SETTINGS = gql`
+  mutation UpdateGroupReportSettings($settings: groupReportSettingsInput!) {
+    updateGroupReportSettings(settings: $settings) {
+      _id
+      publicReportsEnabled
+      requireMemberReportApproval
+      logoUrl
+    }
+  }
+`;
+
+export const SUBMIT_APP_FEEDBACK = gql`
+  mutation SubmitAppFeedback($feedback: appFeedbackInput!) {
+    submitAppFeedback(feedback: $feedback) {
+      _id
+      status
+    }
+  }
+`;
+
+export const UPDATE_APP_FEEDBACK = gql`
+  mutation UpdateAppFeedback($feedbackId: ID!, $status: String, $adminNote: String) {
+    updateAppFeedback(feedbackId: $feedbackId, status: $status, adminNote: $adminNote) {
+      _id
+      status
+      adminNote
+      updatedAt
+    }
+  }
+`;
+
+export const ADD_TASK_UPDATE = gql`
+  mutation AddTaskUpdate($taskId: ID!, $note: String!, $progress: Int) {
+    addTaskUpdate(taskId: $taskId, note: $note, progress: $progress) {
+      _id
+    }
+  }
+`;
+
+export const DELETE_TASK_UPDATE = gql`
+  mutation DeleteTaskUpdate($updateId: ID!) {
+    deleteTaskUpdate(updateId: $updateId)
   }
 `;
