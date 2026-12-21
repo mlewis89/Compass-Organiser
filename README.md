@@ -64,11 +64,10 @@ Public group pages live at `/groups/{slug}` (sample: `/groups/default`). Signed-
 
 ```bash
 vercel env add JWT_SECRET development preview production
-vercel env add JWT_EXPIRY development preview production
 vercel env add DEFAULT_GROUP_SLUG development preview production
 ```
 
-Use a long random value for `JWT_SECRET`, `7d` for `JWT_EXPIRY`, and `default` for `DEFAULT_GROUP_SLUG`. Clerk keys come from the Marketplace install.
+Use a long random value for `JWT_SECRET` and `default` for `DEFAULT_GROUP_SLUG`. Clerk keys come from the Marketplace install. `JWT_EXPIRY` is unused.
 
 6. Pull env: `vercel env pull .env.local --yes`
 7. Create the tables and seed (never run seed as a Vercel build hook):
@@ -91,8 +90,8 @@ Create a Clerk account with `alex.leader@example.com` to pick up the seeded grou
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk publishable key |
 | `NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL` | `/dashboard` after Account Portal sign-in |
 | `NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL` | `/dashboard` after Account Portal sign-up |
-| `JWT_SECRET` | Still used by leftover GraphQL password mutations |
-| `JWT_EXPIRY` | Token lifetime, e.g. `7d` |
+| `JWT_SECRET` | Legacy helper only (`verifyToken`). Clerk sign-in does not use it. |
+| `JWT_EXPIRY` | Unused. Password-login tokens are no longer issued. |
 | `DEFAULT_GROUP_SLUG` | Seed/bootstrap slug for the first group only (not live tenancy) |
 | `GROUP_ADMIN_EMAILS` | Platform admins (`/admin/groups`); also GroupLeader bootstrap |
 

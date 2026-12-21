@@ -1,7 +1,6 @@
 import { normaliseLogoUrl } from "@/lib/logoUrl";
 import { PROGRESS_NOTE_MAX, normaliseProgress, normaliseProgressNote } from "@/lib/taskProgress";
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
-import bcrypt from "bcryptjs";
 import { GraphQLError } from "graphql";
 import { clerkClient } from "@clerk/nextjs/server";
 import { headers } from "next/headers";
@@ -11,7 +10,6 @@ import {
   AuthenticationError,
   GroupNotConfiguredError,
   requireUser,
-  signToken,
 } from "@/lib/auth/jwt";
 import {
   findGroupById,
@@ -3010,70 +3008,6 @@ export const resolvers = {
   Mutation: {
     ...extraMutations,
     ...feedbackMutations,
-    addUser: async (
-      _parent: unknown,
-      { user }: { user: { firstName: string; lastName: string; email: string; password: string } },
-      context: GraphQLContext,
-    ) => {
-      const groupId = requireGroup(context.groupId);
-      const db = getDb();
-      const passwordHash = await bcrypt.hash(user.password, 10);
-      const [created] = await db
-        .insert(users)
-        .values({
-          firstName: user.firstName,
-          lastName: user.lastName,
-          email: user.email.toLowerCase(),
-          passwordHash,
-        })
-        .returning();
-
-      await db.insert(memberships).values({
-        userId: created.id,
-        groupId,
-        status: "active",
-      });
-
-      const mapped = mapUser(created);
-      return {
-        token: signToken({
-          _id: created.id,
-          email: created.email,
-          firstName: created.firstName,
-          lastName: created.lastName,
-        }),
-        user: mapped,
-      };
-    },
-    login: async (
-      _parent: unknown,
-      { email, password }: { email: string; password: string },
-    ) => {
-      const db = getDb();
-      const [found] = await db
-        .select()
-        .from(users)
-        .where(eq(users.email, email.toLowerCase()))
-        .limit(1);
-
-      if (!found?.passwordHash) {
-        throw AuthenticationError;
-      }
-      const ok = await bcrypt.compare(password, found.passwordHash);
-      if (!ok) {
-        throw AuthenticationError;
-      }
-
-      return {
-        token: signToken({
-          _id: found.id,
-          email: found.email,
-          firstName: found.firstName,
-          lastName: found.lastName,
-        }),
-        user: mapUser(found),
-      };
-    },
     updateUser: async (
       _parent: unknown,
       { user }: { user: UserInput },
