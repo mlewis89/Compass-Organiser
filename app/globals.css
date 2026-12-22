@@ -29,6 +29,9 @@ html body {
 body {
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
+  /* Long links and words in people's notices and tasks wrap instead of
+     widening the page past the phone screen. */
+  overflow-wrap: break-word;
 }
 
 /* ---------- App shell ---------- */
@@ -1413,6 +1416,13 @@ textarea.bulk-task-paste {
   .dash-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* Inside panels and windows a long link may break anywhere, so rows of
+   flex items can shrink to the screen instead of pushing it wider. */
+.work-panel,
+.sheet-body {
+  overflow-wrap: anywhere;
 }
 
 .work-panel {
