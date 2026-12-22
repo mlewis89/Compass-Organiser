@@ -9,6 +9,25 @@ const refFindNodePolyfill = path.join(
 );
 const reactDomShim = path.join(process.cwd(), "lib/polyfills/react-dom-client.ts");
 
+// Report-only until Clerk and Next inline scripts are confirmed in production.
+// Group logos are arbitrary https URLs. Fonts are self-hosted (@fontsource/lato);
+// https: covers any remaining font hosts. Clerk and the PWA service worker need
+// the script, frame, connect, and worker sources below.
+const contentSecurityPolicyReportOnly = [
+  "default-src 'self'",
+  "base-uri 'self'",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+  "form-action 'self'",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data: https:",
+  "style-src 'self' 'unsafe-inline'",
+  "script-src 'self' 'unsafe-inline' https://*.clerk.accounts.dev https://*.clerk.com https://challenges.cloudflare.com",
+  "connect-src 'self' https://*.clerk.accounts.dev https://*.clerk.com https://clerk-telemetry.com",
+  "frame-src 'self' https://*.clerk.accounts.dev https://*.clerk.com https://challenges.cloudflare.com",
+  "worker-src 'self' blob:",
+].join("; ");
+
 const securityHeaders = [
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -16,6 +35,10 @@ const securityHeaders = [
   {
     key: "Permissions-Policy",
     value: "camera=(), microphone=(), geolocation=()",
+  },
+  {
+    key: "Content-Security-Policy-Report-Only",
+    value: contentSecurityPolicyReportOnly,
   },
 ];
 

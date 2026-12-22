@@ -43,13 +43,6 @@ export const typeDefs = `#graphql
     taskAvailabity: Int
   }
 
-  input addUser {
-    firstName: String!
-    lastName: String!
-    email: String!
-    password: String!
-  }
-
   type BoardPost {
     _id: ID!
     title: String
@@ -366,11 +359,6 @@ export const typeDefs = `#graphql
     name: String!
   }
 
-  type Auth {
-    token: ID!
-    user: User
-  }
-
   type Stat {
     name: String
     value: String
@@ -484,8 +472,6 @@ export const typeDefs = `#graphql
   }
 
   type Mutation {
-    addUser(user: addUser!): Auth
-    login(email: String!, password: String!): Auth
     updateUser(user: updateUser!): User
     updateUserTime(taskAvailabity: Int!): User
     assignUserSkill(skillId: ID, userId: ID): User

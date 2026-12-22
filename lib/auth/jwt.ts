@@ -31,16 +31,6 @@ function getSecret() {
   return secret;
 }
 
-function getExpiry() {
-  return process.env.JWT_EXPIRY ?? "7d";
-}
-
-export function signToken(user: JwtUser) {
-  return jwt.sign({ data: user }, getSecret(), {
-    expiresIn: getExpiry() as jwt.SignOptions["expiresIn"],
-  });
-}
-
 export function readTokenFromRequest(req: NextRequest): string | null {
   const header = req.headers.get("authorization");
   if (header) {

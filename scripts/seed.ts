@@ -397,7 +397,7 @@ async function main() {
   ]);
 
   console.log("Seed complete.");
-  console.log("Default login: alex.leader@example.com / password");
+  console.log("Seeded leader email: alex.leader@example.com (sign in through Clerk with this address)");
 }
 
 main().catch((error) => {
