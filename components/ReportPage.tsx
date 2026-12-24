@@ -35,7 +35,7 @@ export default function ReportPage({ slug, groupName, logoUrl = null }: Props) {
   const [website, setWebsite] = useState("");
   const [assignToMe, setAssignToMe] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ status: string; message: string } | null>(null);
+  const [result, setResult] = useState<{ status: string; message: string; mine: boolean } | null>(null);
   const [opening, setOpening] = useState(false);
   const [submit, { loading: submitting }] = useMutation(SUBMIT_REPORT, {
     refetchQueries: ["MyWork", "MyCapacity", "PendingReports"],
@@ -85,7 +85,7 @@ export default function ReportPage({ slug, groupName, logoUrl = null }: Props) {
         setError(err.message);
         return;
       }
-      setResult(response.data.submitReport);
+      setResult({ ...response.data.submitReport, mine: isMember && assignToMe });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Something went wrong. Please try again.");
     }
@@ -156,7 +156,13 @@ export default function ReportPage({ slug, groupName, logoUrl = null }: Props) {
       ) : result ? (
         <div className="work-panel qr-done" role="status">
           <span className="qr-done-icon" aria-hidden="true">✓</span>
-          <h2>{result.status === "created" ? "Added" : "Thanks!"}</h2>
+          <h2>
+            {result.status !== "created"
+              ? "Sent for a leader to check"
+              : result.mine
+                ? "Added to your tasks"
+                : "Added to open tasks"}
+          </h2>
           <p>{result.message}</p>
           <div className="report-actions">
             <button type="button" className="btn btn-ghost" onClick={reset}>
@@ -164,7 +170,7 @@ export default function ReportPage({ slug, groupName, logoUrl = null }: Props) {
             </button>
             {result.status === "created" ? (
               <Link href={`/dashboard?group=${encodeURIComponent(slug)}`} className="btn btn-primary">
-                Go to my tasks
+                {result.mine ? "Go to my tasks" : "See open tasks"}
               </Link>
             ) : null}
           </div>
@@ -230,8 +236,9 @@ export default function ReportPage({ slug, groupName, logoUrl = null }: Props) {
               <span>
                 <strong>I&apos;ll take care of it</strong>
                 <small>
-                  Adds it to your tasks. Untick to put it in the group&apos;s open pool. You can
-                  hand it back later.
+                  {info?.requireMemberReportApproval
+                    ? "A leader checks it first. If they add it as a task, it'll be yours. You can hand it back later."
+                    : "It goes straight into your tasks. Untick to leave it up for grabs. You can hand it back later."}
                 </small>
               </span>
             </label>
@@ -277,7 +284,7 @@ export default function ReportPage({ slug, groupName, logoUrl = null }: Props) {
             {submitting ? "Sending…" : "Send"}
           </button>
           {isMember && info?.requireMemberReportApproval ? (
-            <p className="work-muted">A leader will approve it before it becomes a task.</p>
+            <p className="work-muted">A leader at {groupName} checks reports before they become tasks.</p>
           ) : null}
         </form>
       )}

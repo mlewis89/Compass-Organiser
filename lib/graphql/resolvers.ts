@@ -2040,7 +2040,11 @@ const extraMutations = {
       });
       return {
         status: "pending",
-        message: `Thanks! A leader at ${group.name} will review it shortly.`,
+        message: !isMember
+          ? `Thanks! A leader at ${group.name} will take a look.`
+          : report.assignToMe
+            ? `Thanks! A leader at ${group.name} will check it. If they add it as a task, it'll show up in your tasks.`
+            : `Thanks! A leader at ${group.name} will check it before it goes up for grabs.`,
         task: null,
       };
     }
@@ -2068,8 +2072,8 @@ const extraMutations = {
     return {
       status: "created",
       message: assigneeId
-        ? "Added to your tasks. You can hand it back any time."
-        : "Added to the group's open tasks.",
+        ? "It's in your tasks. You can hand it back any time."
+        : "It's up for grabs, so anyone in the group can pick it up.",
       task: await mapTask(created),
     };
   },
