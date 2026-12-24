@@ -7,6 +7,8 @@ import RecentlyDone from "@/components/RecentlyDone";
 import MySkills from "@/components/MySkills";
 import AllTasks from "@/components/AllTasks";
 import RequireGroupModule from "@/components/RequireGroupModule";
+import TaskDeepLink from "@/components/TaskDeepLink";
+import { Suspense } from "react";
 
 export default function TasksPage() {
   return (
@@ -30,6 +32,9 @@ export default function TasksPage() {
           </aside>
         </div>
         <AllTasks />
+        <Suspense fallback={null}>
+          <TaskDeepLink />
+        </Suspense>
       </div>
     </RequireGroupModule>
   );

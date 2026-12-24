@@ -9,30 +9,10 @@ import type { TaskProgressLog as ProgressLog } from "@/lib/client/types";
 import { PROGRESS_NOTE_MAX, PROGRESS_STEPS } from "@/lib/taskProgress";
 import { Avatar } from "@/components/ui/Panel";
 import { useToast } from "@/components/work/Toast";
+import { postedWhen } from "@/lib/client/timeAgo";
 
 const REFETCH = ["TaskProgressLog", "SingleTask", "MyWork", "UnitBuckets", "UnassignedTasks"];
 
-function postedWhen(iso: string) {
-  const then = new Date(iso);
-  const minutes = Math.floor((Date.now() - then.getTime()) / 60_000);
-  if (Number.isNaN(minutes)) {
-    return "";
-  }
-  if (minutes < 1) {
-    return "Just now";
-  }
-  if (minutes < 60) {
-    return `${minutes} min ago`;
-  }
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) {
-    return `${hours} hr${hours === 1 ? "" : "s"} ago`;
-  }
-  if (hours < 48) {
-    return "Yesterday";
-  }
-  return then.toLocaleDateString("en-AU", { day: "numeric", month: "short" });
-}
 
 type Props = {
   taskId: string;

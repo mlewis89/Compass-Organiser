@@ -27,6 +27,7 @@ import { usePermissions } from "@/lib/client/usePermissions";
 import { DURATION_CHOICES, PRIORITY_CHOICES, priorityLabel } from "@/lib/client/taskChoices";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import TaskProgressLog from "@/components/TaskProgressLog";
+import FollowTaskButton from "@/components/FollowTaskButton";
 import PeopleUnitsSelect from "@/components/PeopleUnitsSelect";
 import SkillPicker from "@/components/SkillPicker";
 import { Avatar } from "@/components/ui/Panel";
@@ -574,9 +575,14 @@ export default function TaskModal({
                 </div>
               ) : null}
             </dl>
-            {taskData.createdBy?.displayName ? (
-              <p className="sheet-foot-note">Added by {taskData.createdBy.displayName}</p>
-            ) : null}
+            <div className="sheet-foot-row">
+              {taskData.createdBy?.displayName ? (
+                <p className="sheet-foot-note">Added by {taskData.createdBy.displayName}</p>
+              ) : (
+                <span />
+              )}
+              {taskData._id && !taskData.isStub && me ? <FollowTaskButton taskId={taskData._id} /> : null}
+            </div>
             {taskData._id && !taskData.isStub ? (
               <TaskProgressLog taskId={taskData._id} done={done} meId={me} />
             ) : null}

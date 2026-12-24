@@ -196,6 +196,50 @@ export const typeDefs = `#graphql
     canDelete: Boolean!
   }
 
+  type AppNotification {
+    _id: ID!
+    kind: String!
+    title: String!
+    body: String
+    url: String!
+    groupName: String
+    read: Boolean!
+    createdAt: String!
+  }
+
+  type NotificationFeed {
+    unreadCount: Int!
+    items: [AppNotification!]!
+  }
+
+  type NotificationSettings {
+    notifyAssigned: Boolean!
+    notifyTaskActivity: Boolean!
+    notifyUnitActivity: Boolean!
+    pushAvailable: Boolean!
+    vapidPublicKey: String
+  }
+
+  input notificationSettingsInput {
+    notifyAssigned: Boolean
+    notifyTaskActivity: Boolean
+    notifyUnitActivity: Boolean
+  }
+
+  input pushSubscriptionInput {
+    endpoint: String!
+    p256dh: String!
+    auth: String!
+    userAgent: String
+  }
+
+  type TaskFollow {
+    taskId: ID!
+    following: Boolean!
+    "onTask, created or reported when they hear about it without choosing to; otherwise null"
+    reason: String
+  }
+
   type TaskProgressLog {
     taskId: ID!
     progress: Int
@@ -453,6 +497,9 @@ export const typeDefs = `#graphql
     tasks: [Task]
     singleTask(taskId: ID!): Task
     taskProgressLog(taskId: ID!): TaskProgressLog!
+    notifications(limit: Int): NotificationFeed!
+    notificationSettings: NotificationSettings!
+    taskFollow(taskId: ID!): TaskFollow!
     units: [Unit]
     singleUnit(unitId: ID!): Unit
     unitBuckets: [UnitBucket!]!
@@ -515,6 +562,11 @@ export const typeDefs = `#graphql
     setTaskStatus(taskId: ID!, status: String!): Task
     addTaskUpdate(taskId: ID!, note: String!, progress: Int): TaskUpdate!
     deleteTaskUpdate(updateId: ID!): Boolean!
+    markNotificationsRead(ids: [ID!]): Int!
+    updateNotificationSettings(settings: notificationSettingsInput!): NotificationSettings!
+    savePushSubscription(subscription: pushSubscriptionInput!): Boolean!
+    removePushSubscription(endpoint: String!): Boolean!
+    setTaskFollowing(taskId: ID!, following: Boolean!): TaskFollow!
     setTaskUnits(taskId: ID!, unitIds: [ID!]!): Task
     addUnit(unit: createUnitInput!): Unit
     updateUnit(unitId: ID!, unit: updateUnit!): Unit

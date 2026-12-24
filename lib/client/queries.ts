@@ -725,3 +725,43 @@ export const QUERY_TASK_PROGRESS_LOG = gql`
     }
   }
 `;
+
+export const QUERY_NOTIFICATIONS = gql`
+  query Notifications($limit: Int) {
+    notifications(limit: $limit) {
+      unreadCount
+      items {
+        _id
+        kind
+        title
+        body
+        url
+        groupName
+        read
+        createdAt
+      }
+    }
+  }
+`;
+
+export const QUERY_NOTIFICATION_SETTINGS = gql`
+  query NotificationSettings {
+    notificationSettings {
+      notifyAssigned
+      notifyTaskActivity
+      notifyUnitActivity
+      pushAvailable
+      vapidPublicKey
+    }
+  }
+`;
+
+export const QUERY_TASK_FOLLOW = gql`
+  query TaskFollow($taskId: ID!) {
+    taskFollow(taskId: $taskId) {
+      taskId
+      following
+      reason
+    }
+  }
+`;

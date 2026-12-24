@@ -9,6 +9,7 @@ import { QUERY_ADMIN_APP_FEEDBACK_COUNTS, QUERY_MY_GROUPS } from "@/lib/client/q
 import { usePermissions } from "@/lib/client/usePermissions";
 import { useGroupModules } from "@/lib/client/useGroupModules";
 import type { GroupSummary } from "@/lib/client/types";
+import NotificationBell from "@/components/NotificationBell";
 
 type NavItem = {
   href: string;
@@ -156,6 +157,7 @@ export default function Nav() {
                 ) : myGroups.length === 1 ? (
                   <span className="topbar-group-name">{activeName}</span>
                 ) : null}
+                <NotificationBell showGroups={myGroups.length > 1} />
                 <Link
                   href={`/feedback?from=${encodeURIComponent(pathname)}`}
                   className="topbar-icon-link"

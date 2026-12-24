@@ -5023,3 +5023,184 @@ html body .merge-steps .merge-sources.ui.dropdown {
   color: var(--ok);
   font-variant-numeric: tabular-nums;
 }
+
+/* ---------- Notifications ---------- */
+
+.topbar-bell {
+  position: relative;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.topbar-bell .count-badge {
+  position: absolute;
+  top: -0.1rem;
+  right: -0.2rem;
+  min-width: 1.05rem;
+  height: 1.05rem;
+  padding: 0 0.25rem;
+  font-size: 0.65rem;
+  box-shadow: 0 0 0 2px #fff;
+}
+
+.notif-tabs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.notif-list {
+  margin: 0 -0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.notif-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.7rem 0.5rem;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.notif-item:hover {
+  background: var(--brand-50);
+}
+
+.notif-item.is-unread {
+  background: #f3f6fc;
+}
+
+.notif-icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: 50%;
+  background: var(--brand-50);
+  color: var(--brand);
+}
+
+.notif-icon .icon {
+  margin: 0;
+}
+
+.notif-icon.is-completed {
+  background: #e3f4ea;
+  color: #1d7a46;
+}
+
+.notif-icon.is-assigned {
+  background: #fff3d6;
+  color: #8a5a00;
+}
+
+.notif-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.notif-text strong {
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.notif-text > span {
+  color: #3c465c;
+  font-size: 0.9rem;
+  line-height: 1.35;
+}
+
+.notif-text small {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.notif-dot {
+  flex: none;
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-top: 0.45rem;
+  border-radius: 50%;
+  background: #e4572e;
+}
+
+.notif-empty {
+  display: grid;
+  justify-items: center;
+  gap: 0.6rem;
+  padding: 1.5rem 0.5rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+.notif-empty p {
+  max-width: 22rem;
+  margin: 0;
+}
+
+.notif-settings {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.notif-settings h3 {
+  margin: 0 0 0.4rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.notif-settings .work-muted {
+  margin: 0;
+}
+
+.sheet-foot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.25rem;
+}
+
+.follow-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.follow-btn .icon {
+  margin: 0;
+}
+
+.follow-btn.is-on {
+  border-color: transparent;
+  background: var(--brand-50);
+  color: var(--brand);
+}

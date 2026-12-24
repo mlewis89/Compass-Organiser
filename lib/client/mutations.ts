@@ -666,3 +666,43 @@ export const DELETE_TASK_UPDATE = gql`
     deleteTaskUpdate(updateId: $updateId)
   }
 `;
+
+export const MARK_NOTIFICATIONS_READ = gql`
+  mutation MarkNotificationsRead($ids: [ID!]) {
+    markNotificationsRead(ids: $ids)
+  }
+`;
+
+export const UPDATE_NOTIFICATION_SETTINGS = gql`
+  mutation UpdateNotificationSettings($settings: notificationSettingsInput!) {
+    updateNotificationSettings(settings: $settings) {
+      notifyAssigned
+      notifyTaskActivity
+      notifyUnitActivity
+      pushAvailable
+      vapidPublicKey
+    }
+  }
+`;
+
+export const SAVE_PUSH_SUBSCRIPTION = gql`
+  mutation SavePushSubscription($subscription: pushSubscriptionInput!) {
+    savePushSubscription(subscription: $subscription)
+  }
+`;
+
+export const REMOVE_PUSH_SUBSCRIPTION = gql`
+  mutation RemovePushSubscription($endpoint: String!) {
+    removePushSubscription(endpoint: $endpoint)
+  }
+`;
+
+export const SET_TASK_FOLLOWING = gql`
+  mutation SetTaskFollowing($taskId: ID!, $following: Boolean!) {
+    setTaskFollowing(taskId: $taskId, following: $following) {
+      taskId
+      following
+      reason
+    }
+  }
+`;

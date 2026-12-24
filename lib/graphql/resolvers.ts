@@ -48,6 +48,8 @@ import {
   isWishlistStatus,
 } from "@/lib/taskStatus";
 import { pickSuggestedTasks } from "@/lib/suggestedTasks";
+import { notifyTask } from "@/lib/notifications/notify";
+import { notificationMutations, notificationQueries } from "@/lib/graphql/notificationResolvers";
 import {
   appFeedback,
   boardPosts,
@@ -179,11 +181,23 @@ async function loadResponsibleUserIds(taskId: string): Promise<string[]> {
   return rows.map((row) => row.userId);
 }
 
-async function setTaskResponsible(taskId: string, people: UserInput[] | null | undefined) {
+/** Replaces the named people on a task. Returns the people newly added. */
+async function setTaskResponsible(
+  taskId: string,
+  people: UserInput[] | null | undefined,
+): Promise<string[]> {
   if (people === undefined) {
-    return;
+    return [];
   }
   const db = getDb();
+  const before = new Set(
+    (
+      await db
+        .select({ userId: taskResponsible.userId })
+        .from(taskResponsible)
+        .where(eq(taskResponsible.taskId, taskId))
+    ).map((row) => row.userId),
+  );
   const userIds = [
     ...new Set(
       (people ?? [])
@@ -193,7 +207,7 @@ async function setTaskResponsible(taskId: string, people: UserInput[] | null | u
   ];
   await db.delete(taskResponsible).where(eq(taskResponsible.taskId, taskId));
   if (userIds.length === 0) {
-    return;
+    return [];
   }
   await db
     .insert(taskResponsible)
@@ -201,6 +215,7 @@ async function setTaskResponsible(taskId: string, people: UserInput[] | null | u
   for (const userId of userIds) {
     await ensureUserTaskAssignment(userId, taskId);
   }
+  return userIds.filter((userId) => !before.has(userId));
 }
 
 async function loadMembersForUnit(unitId: string) {
@@ -2152,6 +2167,13 @@ const extraMutations = {
       })
       .where(eq(reports.id, report.id))
       .returning();
+    const assignedIds = [
+      ...new Set([assigneeId, ...(chosenPeople?.slice(1) ?? [])].filter((id): id is string => Boolean(id))),
+    ];
+    notifyTask({ kind: "assigned", taskId: created.id, actorId: user._id, userIds: assignedIds });
+    if (report.reporterUserId && !assignedIds.includes(report.reporterUserId)) {
+      notifyTask({ kind: "reportApproved", taskId: created.id, actorId: user._id, userId: report.reporterUserId });
+    }
     return mapReport(updated);
   },
   rejectReport: async (
@@ -2418,6 +2440,7 @@ export const resolvers = {
   Query: {
     ...extraQueries,
     ...feedbackQueries,
+    ...notificationQueries,
     publicGroup: async (_parent: unknown, { slug }: { slug: string }) => {
       const group = await findGroupBySlug(slug);
       if (!group) {
@@ -3014,6 +3037,7 @@ export const resolvers = {
   Mutation: {
     ...extraMutations,
     ...feedbackMutations,
+    ...notificationMutations,
     addUser: async (
       _parent: unknown,
       { user }: { user: { firstName: string; lastName: string; email: string; password: string } },
@@ -3382,6 +3406,16 @@ export const resolvers = {
           .set({ status: TASK_STATUS.toDo, updatedAt: new Date() })
           .where(eq(tasks.id, existingTask.id));
       }
+      if (targetId !== user._id) {
+        const [already] = await db
+          .select({ userId: userTasks.userId })
+          .from(userTasks)
+          .where(and(eq(userTasks.userId, targetId), eq(userTasks.taskId, taskId)))
+          .limit(1);
+        if (!already) {
+          notifyTask({ kind: "assigned", taskId, actorId: user._id, userIds: [targetId] });
+        }
+      }
       // Picking up names you on the task too, so lists show who's on it
       // (hand-back already clears both).
       await Promise.all([
@@ -3717,7 +3751,8 @@ export const resolvers = {
           skillIds.map((skillId) => ({ taskId: created.id, skillId })),
         );
       }
-      await setTaskResponsible(created.id, taskData.responsible ?? []);
+      const named = await setTaskResponsible(created.id, taskData.responsible ?? []);
+      notifyTask({ kind: "assigned", taskId: created.id, actorId: user._id, userIds: named });
       let unitInputs = taskData.units;
       if (
         parentTaskId &&
@@ -3788,7 +3823,8 @@ export const resolvers = {
           );
         }
         await setTaskUnits(created.id, groupId, unitInputs);
-        await setTaskResponsible(created.id, node.responsible ?? []);
+        const named = await setTaskResponsible(created.id, node.responsible ?? []);
+        notifyTask({ kind: "assigned", taskId: created.id, actorId: user._id, userIds: named });
         createdRows.push(created);
         for (const child of node.children ?? []) {
           await insertNode(child, created.id, unitInputs);
@@ -3857,8 +3893,21 @@ export const resolvers = {
             .values(skillIds.map((skillId) => ({ taskId, skillId })));
         }
       }
-      await setTaskResponsible(taskId, taskData.responsible);
+      const named = await setTaskResponsible(taskId, taskData.responsible);
       await setTaskUnits(taskId, groupId, taskData.units);
+      notifyTask({ kind: "assigned", taskId, actorId: user._id, userIds: named });
+      const justDone =
+        updated.status === TASK_STATUS.complete && existingTask.status !== TASK_STATUS.complete;
+      const changedDetails =
+        (taskData.name !== undefined && taskData.name !== existingTask.name) ||
+        (taskData.description !== undefined && taskData.description !== existingTask.description) ||
+        (taskData.dueDate !== undefined &&
+          (updated.dueDate?.getTime() ?? null) !== (existingTask.dueDate?.getTime() ?? null));
+      if (justDone) {
+        notifyTask({ kind: "completed", taskId, actorId: user._id, skipUserIds: named });
+      } else if (changedDetails) {
+        notifyTask({ kind: "updated", taskId, actorId: user._id, skipUserIds: named });
+      }
       return mapTask(updated);
     },
     addTaskUpdate: async (
@@ -3899,6 +3948,7 @@ export const resolvers = {
           })
           .where(eq(tasks.id, task.id));
       }
+      notifyTask({ kind: "progress", taskId: task.id, actorId: user._id, note: cleanNote, progress: cleanProgress });
       const [author] = await db.select().from(users).where(eq(users.id, user._id));
       return mapTaskUpdate(row, author ?? null, true);
     },
@@ -3961,6 +4011,9 @@ export const resolvers = {
         })
         .where(eq(tasks.id, taskId))
         .returning();
+      if (updated && status === TASK_STATUS.complete && !wasComplete) {
+        notifyTask({ kind: "completed", taskId, actorId: user._id });
+      }
       return updated ? mapTask(updated) : null;
     },
     setTaskUnits: async (

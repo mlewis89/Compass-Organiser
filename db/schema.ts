@@ -72,6 +72,12 @@ export const users = pgTable("users", {
   section: text("section"),
   phone: text("phone"),
   taskAvailability: integer("task_availability").notNull().default(5),
+  /** Notify when someone assigns a task to this person. */
+  notifyAssigned: boolean("notify_assigned").notNull().default(true),
+  /** Notify on updates to tasks they're on, created, reported or follow. */
+  notifyTaskActivity: boolean("notify_task_activity").notNull().default(true),
+  /** Notify on updates to any task in a unit they belong to. */
+  notifyUnitActivity: boolean("notify_unit_activity").notNull().default(false),
   ...timestamps,
 }, (table) => [
   uniqueIndex("users_email_idx").on(table.email),
@@ -292,6 +298,60 @@ export const taskUpdates = pgTable("task_updates", {
   ...timestamps,
 }, (table) => [
   index("task_updates_task_idx").on(table.taskId, table.createdAt),
+]);
+
+/**
+ * Explicit follow / unfollow of a task. following=false mutes a task the
+ * person would otherwise hear about (because they're on it or created it).
+ */
+export const taskFollowers = pgTable("task_followers", {
+  taskId: uuid("task_id")
+    .notNull()
+    .references(() => tasks.id, { onDelete: "cascade" }),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  following: boolean("following").notNull().default(true),
+  ...timestamps,
+}, (table) => [
+  primaryKey({ columns: [table.taskId, table.userId] }),
+  index("task_followers_user_idx").on(table.userId),
+]);
+
+/** In-app notifications (the bell). Push messages mirror these. */
+export const notifications = pgTable("notifications", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  groupId: uuid("group_id").references(() => groups.id, { onDelete: "cascade" }),
+  taskId: uuid("task_id").references(() => tasks.id, { onDelete: "cascade" }),
+  actorUserId: uuid("actor_user_id").references(() => users.id, { onDelete: "set null" }),
+  /** assigned | completed | progress | updated | reportApproved */
+  kind: text("kind").notNull(),
+  title: text("title").notNull(),
+  body: text("body"),
+  url: text("url").notNull(),
+  readAt: timestamp("read_at", { withTimezone: true }),
+  ...timestamps,
+}, (table) => [
+  index("notifications_user_idx").on(table.userId, table.createdAt),
+]);
+
+/** Web Push subscriptions, one per browser / installed app. */
+export const pushSubscriptions = pgTable("push_subscriptions", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  endpoint: text("endpoint").notNull(),
+  p256dh: text("p256dh").notNull(),
+  auth: text("auth").notNull(),
+  userAgent: text("user_agent"),
+  ...timestamps,
+}, (table) => [
+  uniqueIndex("push_subscriptions_endpoint_idx").on(table.endpoint),
+  index("push_subscriptions_user_idx").on(table.userId),
 ]);
 
 /**
