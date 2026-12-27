@@ -7,7 +7,7 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -45,12 +45,21 @@ type ImageOptimizer = {
   canDecodeAvif(concurrency?: number): boolean;
 };
 
+function packageManifestPath(name: string): string {
+  return path.join(process.cwd(), "node_modules", name, "package.json");
+}
+
 function installedVersion(name: string): string {
   // Read the manifest from disk. Some packages (sharp) do not export
   // `./package.json`, so require.resolve cannot see it.
-  const manifestPath = path.join(process.cwd(), "node_modules", name, "package.json");
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as { version: string };
+  const manifest = JSON.parse(readFileSync(packageManifestPath(name), "utf8")) as {
+    version: string;
+  };
   return manifest.version;
+}
+
+function installedIfPresent(name: string): string | null {
+  return existsSync(packageManifestPath(name)) ? installedVersion(name) : null;
 }
 
 function cmp(left: string, right: string): number {
@@ -96,13 +105,30 @@ test("patched production packages meet the advisory floors", () => {
   // cross-origin prefetch, duplicate query parameter, and Turbopack font
   // fetch advisories.
   atLeast("next", "15.5.31");
-  // GHSA-jqcg-44mw-7w3h / CVE-2026-90711
-  atLeast("proxy-addr", "2.0.8");
+  // GHSA-jqcg-44mw-7w3h / CVE-2026-90711. Apollo Server 5 no longer depends
+  // on Express, so proxy-addr may be absent; if it is installed it must
+  // still be the patched release.
+  const proxyAddrVersion = installedIfPresent("proxy-addr");
+  if (proxyAddrVersion !== null) {
+    atLeast("proxy-addr", "2.0.8");
+  }
   // GHSA-2464-fhr4-w9xw: librsvg RCE via sharp on glibc. Next 15.5.29 still
   // accepts sharp 0.34.x, so the override has to be checked on its own.
   atLeast("sharp", "0.35.5");
-  // GHSA-27r3-jxmh-p828
+  // GHSA-27r3-jxmh-p828. Apollo Server 5 depends on body-parser 2.x.
   atLeast("body-parser", "1.20.9");
+  // GHSA-9q82-xgwf-vj6h
+  atLeast("@apollo/server", "5.5.0");
+  // GHSA-7mx3-vvmw-hjmv and GHSA-c4qx-w738-7hr3
+  atLeast("@graphql-tools/utils", "12.0.2");
+  // GHSA-mrhx-c7xc-m3w5
+  atLeast("zod", "4.6.6");
+  // GHSA-w5hq-g745-h8pq. uuid is gone with Apollo Server 5.5.1+; if a
+  // later dependency reintroduces it, it must be the patched release.
+  const uuidVersion = installedIfPresent("uuid");
+  if (uuidVersion !== null) {
+    atLeast("uuid", "11.1.1");
+  }
   // PostCSS sourceMappingURL disclosure, fixed after 8.5.22.
   atLeast("postcss", "8.5.23");
   atLeast("source-map-js", "1.2.2");
@@ -110,7 +136,11 @@ test("patched production packages meet the advisory floors", () => {
   atLeast("drizzle-orm", "0.45.2");
 });
 
-test("proxy-addr does not trust every IPv4 address for a short-prefix mapped subnet", () => {
+test("proxy-addr does not trust every IPv4 address for a short-prefix mapped subnet", (t) => {
+  if (installedIfPresent("proxy-addr") === null) {
+    t.skip("proxy-addr is not installed");
+    return;
+  }
   const proxyaddr = require("proxy-addr") as ProxyAddr;
   // `::ffff:10.0.0.0/8` used to compile as a subnet with zero leading bits
   // and match every IPv4 address. The correct spelling of that block is /104.
